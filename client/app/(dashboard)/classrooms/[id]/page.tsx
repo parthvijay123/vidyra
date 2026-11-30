@@ -321,9 +321,9 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
       {/* Back Link */}
       <div className="mb-6">
         <Link href="/classrooms">
-          <Button variant="ghost" size="sm" className="font-mono text-xs gap-1.5 hover:bg-secondary">
+          <Button variant="ghost" size="sm" className="text-sm gap-1.5 hover:bg-secondary">
             <ArrowLeft className="w-3.5 h-3.5" />
-            Return to Classroom Archives
+            Back to classrooms
           </Button>
         </Link>
       </div>
@@ -332,10 +332,8 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
       <div className="border border-border bg-card p-6 md:p-8 rounded-xs mb-8">
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
           <div className="space-y-3">
-            <div className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground uppercase">
-              <span className="text-primary font-bold">[DOSSIER]</span>
-              <span>//</span>
-              <span>REF: {id.slice(0, 12)}</span>
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <span>{classroom.name}</span>
             </div>
 
             <h1 className="font-serif text-3xl md:text-4xl text-foreground font-normal tracking-tight">
@@ -343,13 +341,13 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
             </h1>
 
             <p className="text-sm text-muted-foreground max-w-2xl leading-relaxed">
-              {classroom.section || classroom.description || "Archival repository initialized without supplemental description."}
+              {classroom.section || classroom.description || "No description available."}
             </p>
 
             <div className="flex flex-wrap items-center gap-2 pt-2">
               {classroom.room && (
-                <span className="px-2.5 py-1 rounded-xs text-[11px] font-mono bg-secondary text-secondary-foreground">
-                  ROOM: {classroom.room}
+                <span className="px-2.5 py-1 rounded text-xs bg-secondary text-secondary-foreground">
+                  Room: {classroom.room}
                 </span>
               )}
 
@@ -364,12 +362,12 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
                     : "bg-muted text-muted-foreground"
                 }`}
               >
-                STATUS: {classroom.sync_status ? classroom.sync_status.toUpperCase() : "PENDING"}
+                STATUS: {classroom.sync_status ? classroom.sync_status.charAt(0).toUpperCase() + classroom.sync_status.slice(1) : "Pending"}
               </span>
 
               {classroom.last_synced && (
-                <span className="text-[11px] font-mono text-muted-foreground px-2">
-                  LAST SYNC: {new Date(classroom.last_synced).toLocaleDateString()}
+                <span className="text-xs text-muted-foreground px-2">
+                  Last synced: {new Date(classroom.last_synced).toLocaleDateString()}
                 </span>
               )}
 
@@ -389,9 +387,9 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
 
           <div className="flex flex-col sm:flex-row lg:flex-col gap-2 shrink-0">
             <Link href={`/chat?course=${id}`} className="w-full">
-              <Button className="w-full rounded-xs font-mono text-xs gap-2">
+              <Button className="w-full gap-2 text-sm">
                 <MessageSquare className="w-3.5 h-3.5" />
-                Query in Study Console
+                Ask a question
               </Button>
             </Link>
           </div>
@@ -403,15 +401,14 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
         {/* Coverage Meter */}
         <div className="border border-border bg-card p-6 rounded-xs lg:col-span-1 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between font-mono text-xs text-muted-foreground uppercase mb-2">
-              <span>VECTOR COVERAGE</span>
-              <span className="text-foreground font-bold">{coveragePercent}%</span>
+            <div className="text-xs text-muted-foreground mb-2">
+              Indexing progress
             </div>
             <div className="font-serif text-3xl text-foreground font-normal tabular-nums mb-1">
               {indexedCount} / {files.length}
             </div>
-            <p className="text-xs text-muted-foreground font-mono">
-              Documents converted to 768-dim embeddings in Supabase pgvector.
+            <p className="text-xs text-muted-foreground">
+              Files indexed out of total files in this course.
             </p>
           </div>
 
@@ -424,39 +421,29 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
               disabled={files.length === 0 || indexedCount === files.length}
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Vectorize Entire Corpus
+              Index all files
             </Button>
           </div>
         </div>
 
-        {/* Telemetry Architecture */}
+        {/* Info panel */}
         <div className="border border-border bg-card p-6 rounded-xs lg:col-span-2 flex flex-col justify-between">
           <div>
-            <div className="font-mono text-xs text-muted-foreground uppercase mb-3">
-              RETRIEVAL APPARATUS // CONFIGURATION
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
+            <p className="text-sm font-medium text-foreground mb-3">About this course</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
               <div className="p-3 bg-secondary/30 border border-border rounded-xs">
-                <div className="text-muted-foreground text-[10px] uppercase mb-1">EMBEDDING MODEL</div>
-                <div className="text-foreground font-bold">gemini-embedding-001</div>
-                <div className="text-muted-foreground text-[10px] mt-0.5">768-D Dense Vectors</div>
+                <div className="text-muted-foreground mb-1">Embedding model</div>
+                <div className="text-foreground font-medium">Gemini embedding-001</div>
               </div>
               <div className="p-3 bg-secondary/30 border border-border rounded-xs">
-                <div className="text-muted-foreground text-[10px] uppercase mb-1">VECTOR INDEX</div>
-                <div className="text-foreground font-bold">HNSW (Cosine)</div>
-                <div className="text-muted-foreground text-[10px] mt-0.5">m=16, ef_c=64</div>
+                <div className="text-muted-foreground mb-1">Vector search</div>
+                <div className="text-foreground font-medium">HNSW cosine</div>
               </div>
               <div className="p-3 bg-secondary/30 border border-border rounded-xs">
-                <div className="text-muted-foreground text-[10px] uppercase mb-1">RAG SYNTHESIS</div>
-                <div className="text-foreground font-bold">Groq Llama-3.3 70B</div>
-                <div className="text-muted-foreground text-[10px] mt-0.5">Multi-Document Fusion</div>
+                <div className="text-muted-foreground mb-1">AI model</div>
+                <div className="text-foreground font-medium">Groq Llama 3.3 70B</div>
               </div>
             </div>
-          </div>
-
-          <div className="pt-4 border-t border-border mt-4 flex items-center justify-between text-xs font-mono text-muted-foreground">
-            <span>STORAGE: SUPABASE POSTGRESQL</span>
-            <span>TOKEN BUDGET: 8,192 CONTEXT</span>
           </div>
         </div>
       </div>
@@ -466,10 +453,10 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
         <div className="p-6 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="font-serif text-xl font-normal text-foreground">
-              Document Ledger
+              Files
             </h2>
-            <p className="text-xs font-mono text-muted-foreground mt-0.5">
-              INDEXED SCHOLARLY ARTIFACTS AND LECTURE MATERIALS
+            <p className="text-sm text-muted-foreground mt-0.5">
+              Course files, lecture slides, and uploaded materials.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -481,7 +468,7 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
               disabled={isSyncingFiles}
             >
               {isSyncingFiles ? <Spinner className="w-3.5 h-3.5" /> : <RefreshCw className="w-3.5 h-3.5 text-primary" />}
-              <span>{isSyncingFiles ? "PULLING..." : "Pull Classroom Drive"}</span>
+              <span>{isSyncingFiles ? "Syncing..." : "Sync Drive files"}</span>
             </Button>
 
             <div className="relative">
@@ -504,22 +491,22 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
           <div className="p-12 text-center">
             <FileText className="w-10 h-10 text-muted-foreground mx-auto mb-3 opacity-50" />
             <h3 className="font-serif text-lg text-foreground font-normal mb-1">
-              {showFilesUnavailableHint ? "Corpus File Listing Unavailable" : "No Course Artifacts Present"}
+              {showFilesUnavailableHint ? "File listing unavailable" : "No files yet"}
             </h3>
-            <p className="text-xs font-mono text-muted-foreground max-w-md mx-auto mb-5 leading-relaxed">
+            <p className="text-sm text-muted-foreground max-w-md mx-auto mb-5 leading-relaxed">
               {showFilesUnavailableHint
-                ? "The backend file listing is currently unavailable. Upload local PDFs or study notes using the button above."
-                : "Pull lecture slides, syllabi, or problem sets from Google Drive, or upload local academic files."}
+                ? "Could not load files from the server right now. You can still upload local PDFs or notes using the button above."
+                : "Sync files from Google Drive or upload your own PDFs, slides, and notes."}
             </p>
             <Button
               variant="outline"
               size="sm"
               onClick={handleSyncFiles}
               disabled={isSyncingFiles}
-              className="rounded-xs font-mono text-xs gap-2"
+              className="text-sm gap-2"
             >
               <RefreshCw className="w-3.5 h-3.5 text-primary" />
-              Dispatch Google Drive Sync
+              Sync Google Drive
             </Button>
           </div>
         ) : (
@@ -535,27 +522,27 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
                   className="p-4 md:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-secondary/20 transition-colors"
                 >
                   <div className="flex items-start gap-4 min-w-0">
-                    <span className="font-mono text-xs text-muted-foreground mt-0.5">
-                      {String(idx + 1).padStart(2, "0")}
+                    <span className="text-xs text-muted-foreground mt-0.5 tabular-nums">
+                      {idx + 1}.
                     </span>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 mb-1">
                         <p className="text-sm font-medium text-foreground truncate">
                           {file.filename}
                         </p>
-                        <span className="px-1.5 py-0.5 rounded-xs text-[10px] font-mono uppercase bg-secondary text-secondary-foreground shrink-0">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] uppercase bg-secondary text-secondary-foreground shrink-0">
                           {file.file_type.includes("pdf") ? "PDF" : file.file_type.slice(0, 8)}
                         </span>
                       </div>
-                      <div className="flex items-center gap-3 text-xs font-mono text-muted-foreground">
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
                         <span
                           className={`inline-flex items-center gap-1.5 ${
                             isIndexed
-                              ? "text-emerald-400 font-bold"
+                              ? "text-emerald-400 font-medium"
                               : isProcessing
-                              ? "text-amber-400 font-bold"
+                              ? "text-amber-400 font-medium"
                               : isFailed
-                              ? "text-destructive font-bold"
+                              ? "text-destructive font-medium"
                               : "text-muted-foreground"
                           }`}
                         >
@@ -571,12 +558,12 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
                             }`}
                           />
                           {isIndexed
-                            ? "VECTORIZED (768-D)"
+                            ? "Indexed"
                             : isProcessing
-                            ? "EMBEDDING IN PROGRESS..."
+                            ? "Indexing..."
                             : isFailed
-                            ? "VECTORIZATION FAILED"
-                            : "UNINDEXED ARTIFACT"}
+                            ? "Indexing failed"
+                            : "Not indexed"}
                         </span>
                       </div>
                     </div>
@@ -587,17 +574,17 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="rounded-xs font-mono text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-1.5"
+                        className="text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-1.5"
                         onClick={() => handleDeleteFromMemory(file.id)}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>Purge Embeddings</span>
+                        <span>Remove index</span>
                       </Button>
                     ) : (
                       <Button
                         variant="outline"
                         size="sm"
-                        className="rounded-xs font-mono text-xs gap-1.5"
+                        className="text-xs gap-1.5"
                         onClick={() => handleIndexFile(file.id)}
                         disabled={isProcessing}
                       >
@@ -606,7 +593,7 @@ export default function ClassroomDetailPage({ params }: ClassroomDetailPageProps
                         ) : (
                           <Database className="w-3.5 h-3.5 text-primary" />
                         )}
-                        <span>{isProcessing ? "Vectorizing..." : "Index for AI"}</span>
+                        <span>{isProcessing ? "Indexing..." : "Index file"}</span>
                       </Button>
                     )}
                   </div>

@@ -431,14 +431,14 @@ function ChatContent() {
       }
     }
 
-    return `Inquiry ${session.id.slice(-6)}`;
+    return `Chat ${session.id.slice(-6)}`;
   };
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen font-mono text-xs text-muted-foreground">
+      <div className="flex flex-col items-center justify-center min-h-screen text-sm text-muted-foreground">
         <Spinner className="w-6 h-6 text-primary mb-3" />
-        <span>Initializing Study Console...</span>
+        <span>Loading chat...</span>
       </div>
     );
   }
@@ -447,16 +447,13 @@ function ChatContent() {
     <>
       {/* Groq Key Dialog */}
       <Dialog open={showApiKeyDialog} onOpenChange={setShowApiKeyDialog}>
-        <DialogContent className="border border-border bg-card rounded-xs max-w-md">
+        <DialogContent className="border border-border bg-card rounded-lg max-w-md">
           <DialogHeader>
-            <div className="font-mono text-[10px] text-primary uppercase font-bold mb-1">
-              [CREDENTIALS REQUIRED]
-            </div>
             <DialogTitle className="font-serif text-2xl font-normal text-foreground">
               Groq API Key
             </DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
-              Vidyra uses Groq hardware LPUs to run Llama-3.3-70B for zero-latency retrieval synthesis. Get your free key at{" "}
+            <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
+              Enter your Groq API key to chat with your course materials. You can get a free key at{" "}
               <a
                 href="https://console.groq.com"
                 target="_blank"
@@ -474,7 +471,7 @@ function ChatContent() {
               placeholder="gsk_..."
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              className="font-mono text-xs rounded-xs border-border bg-secondary/30"
+              className="text-sm border-border bg-secondary/30"
             />
           </div>
           <DialogFooter className="gap-2">
@@ -482,52 +479,52 @@ function ChatContent() {
               variant="outline"
               size="sm"
               onClick={() => setShowApiKeyDialog(false)}
-              className="rounded-xs font-mono text-xs"
+              className="text-sm"
             >
               Cancel
             </Button>
             <Button
               size="sm"
               onClick={handleSaveApiKey}
-              className="rounded-xs font-mono text-xs"
+              className="text-sm"
             >
-              Store Credentials
+              Save key
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <div className="flex h-screen font-sans">
-        {/* Sessions Ledger Sidebar */}
+        {/* Sessions Sidebar */}
         <div className="w-72 border-r border-border bg-card/60 hidden md:flex flex-col">
           <div className="p-4 border-b border-border">
             <Button
-              className="w-full rounded-xs font-mono text-xs gap-2"
+              className="w-full text-sm gap-2"
               onClick={handleNewChat}
             >
-              <Plus className="w-3.5 h-3.5" />
-              New Inquiry
+              <Plus className="w-4 h-4" />
+              New chat
             </Button>
           </div>
 
           <div className="flex-1 overflow-auto p-3">
-            <div className="flex items-center gap-2 px-2 py-1 mb-2 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+            <div className="flex items-center gap-2 px-2 py-1 mb-2 text-xs font-medium text-muted-foreground">
               <History className="w-3.5 h-3.5" />
-              <span>Inquiry Chronology</span>
+              <span>History</span>
             </div>
 
             {sessions.length === 0 ? (
-              <p className="font-mono text-xs text-muted-foreground/60 text-center py-6">
-                No archived inquiries
+              <p className="text-xs text-muted-foreground/60 text-center py-6">
+                No previous chats
               </p>
             ) : (
               <div className="space-y-1">
                 {sessions.map((session) => (
                   <div
                     key={session.id}
-                    className={`group flex items-center justify-between rounded-xs px-3 py-2 cursor-pointer transition-colors font-mono text-xs ${
+                    className={`group flex items-center justify-between rounded-md px-3 py-2 cursor-pointer transition-colors text-sm ${
                       currentSessionId === session.id
-                        ? "bg-primary text-primary-foreground font-semibold"
+                        ? "bg-primary text-primary-foreground font-medium"
                         : "text-foreground hover:bg-secondary/60"
                     }`}
                     onClick={() => loadSessionHistory(session.id)}
@@ -538,7 +535,7 @@ function ChatContent() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className={`h-5 w-5 rounded-xs p-0 opacity-0 group-hover:opacity-100 transition-opacity ${
+                      className={`h-5 w-5 p-0 opacity-0 group-hover:opacity-100 transition-opacity ${
                         currentSessionId === session.id
                           ? "hover:bg-primary-foreground/20 text-primary-foreground"
                           : "hover:bg-destructive/20 text-muted-foreground hover:text-destructive"
@@ -560,7 +557,7 @@ function ChatContent() {
             <Button
               variant="ghost"
               size="sm"
-              className="w-full font-mono text-xs gap-2 justify-start hover:bg-secondary text-muted-foreground"
+              className="w-full text-xs gap-2 justify-start hover:bg-secondary text-muted-foreground"
               onClick={() => setShowApiKeyDialog(true)}
             >
               <Key className="w-3.5 h-3.5 text-primary" />
@@ -569,19 +566,14 @@ function ChatContent() {
           </div>
         </div>
 
-        {/* Main Workstation */}
+        {/* Main Chat Area */}
         <div className="flex-1 flex flex-col bg-background">
-          {/* Masthead */}
+          {/* Header */}
           <div className="border-b border-border bg-card/80 p-4">
             <div className="max-w-4xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <div className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground uppercase tracking-wider mb-0.5">
-                  <span>WORKSTATION</span>
-                  <span>//</span>
-                  <span>RETRIEVAL AUGMENTED GENERATION</span>
-                </div>
                 <h1 className="font-serif text-xl font-normal text-foreground">
-                  AI Study Console
+                  Course Chat
                 </h1>
               </div>
 
@@ -589,20 +581,20 @@ function ChatContent() {
                 <Button
                   variant="outline"
                   size="icon"
-                  className="md:hidden rounded-xs"
+                  className="md:hidden"
                   onClick={handleNewChat}
-                  title="New Inquiry"
+                  title="New chat"
                 >
                   <Plus className="w-4 h-4" />
                 </Button>
 
                 <Select value={selectedCourse} onValueChange={setSelectedCourse}>
-                  <SelectTrigger className="w-full sm:w-72 font-mono text-xs rounded-xs border-border bg-secondary/30">
-                    <SelectValue placeholder="Select course repository" />
+                  <SelectTrigger className="w-full sm:w-72 text-sm border-border bg-secondary/30">
+                    <SelectValue placeholder="Select a course" />
                   </SelectTrigger>
-                  <SelectContent className="rounded-xs border-border bg-card">
+                  <SelectContent className="border-border bg-card">
                     {classrooms.map((classroom) => (
-                      <SelectItem key={classroom.id} value={classroom.id} className="font-mono text-xs">
+                      <SelectItem key={classroom.id} value={classroom.id} className="text-sm">
                         {classroom.name}
                       </SelectItem>
                     ))}
@@ -612,56 +604,55 @@ function ChatContent() {
             </div>
           </div>
 
-          {/* Inquiry Viewport */}
+          {/* Messages */}
           <div className="flex-1 overflow-auto p-4 md:p-6">
             <div className="max-w-4xl mx-auto">
               {!selectedCourse ? (
-                <div className="border border-dashed border-border bg-card/40 p-12 text-center rounded-xs mt-12">
+                <div className="border border-dashed border-border bg-card/40 p-12 text-center rounded-lg mt-12">
                   <BookOpen className="w-8 h-8 text-muted-foreground mx-auto mb-3 opacity-50" />
                   <h2 className="font-serif text-xl font-normal text-foreground mb-1">
-                    Select a Course Repository
+                    Select a course
                   </h2>
-                  <p className="font-mono text-xs text-muted-foreground max-w-md mx-auto">
-                    Choose a course from the header dropdown to target vector similarity retrieval against its indexed materials.
+                  <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                    Pick a course from the dropdown above to ask questions about its materials.
                   </p>
                 </div>
               ) : messages.length === 0 ? (
                 <div className="py-12">
-                  <div className="border border-border bg-card p-6 md:p-8 rounded-xs mb-8">
-                    <div className="flex items-center gap-2 font-mono text-[10px] text-primary uppercase font-bold mb-2">
-                      <Terminal className="w-3.5 h-3.5" />
-                      <span>TARGET: {selectedClassroomData?.name || "SELECTED REPOSITORY"}</span>
-                    </div>
+                  <div className="border border-border bg-card p-6 md:p-8 rounded-lg mb-8">
+                    <p className="text-xs font-medium text-primary mb-2">
+                      {selectedClassroomData?.name || "Selected course"}
+                    </p>
                     <h2 className="font-serif text-2xl font-normal text-foreground mb-2">
-                      Academic Inquiry Workspace
+                      Ask about your course materials
                     </h2>
                     <p className="text-sm text-muted-foreground max-w-xl leading-relaxed">
-                      All responses are grounded in vector chunks extracted from your course documents. Every assertion includes pinpoint citations to the source file and page coordinates.
+                      Answers are generated from your indexed slides, PDFs, and notes with page citations.
                     </p>
                   </div>
 
-                  <div className="font-mono text-[11px] text-muted-foreground uppercase mb-3 tracking-wider">
-                    EXEMPLAR INQUIRIES
+                  <div className="text-xs font-medium text-muted-foreground mb-3">
+                    Example questions
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {[
-                      "Summarize the key mathematical concepts and theorems in Lecture 04.",
-                      "Extract all assigned homework problems and their respective due dates.",
-                      "Explain the derivation in Chapter 3 with step-by-step intermediate equations.",
-                      "Compare the methodology in Section 2 with the textbook reference reading.",
+                      "Summarize the key concepts and theorems in Lecture 04.",
+                      "List all assigned homework problems and their due dates.",
+                      "Explain the derivation in Chapter 3 step by step.",
+                      "Compare the approach in Section 2 with the textbook reading.",
                     ].map((sample) => (
                       <button
                         key={sample}
                         type="button"
                         onClick={() => setInput(sample)}
-                        className="text-left p-4 border border-border bg-card/50 hover:bg-secondary/40 hover:border-primary/50 transition-colors rounded-xs group flex flex-col justify-between"
+                        className="text-left p-4 border border-border bg-card/50 hover:bg-secondary/40 hover:border-primary/50 transition-colors rounded-lg group flex flex-col justify-between"
                       >
-                        <p className="text-xs text-foreground leading-relaxed mb-3">
-                          "{sample}"
+                        <p className="text-sm text-foreground leading-relaxed mb-3">
+                          &quot;{sample}&quot;
                         </p>
-                        <div className="font-mono text-[10px] text-primary flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                          <span>Dispatch query</span>
+                        <div className="text-xs text-primary flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                          <span>Try this</span>
                           <ArrowRight className="w-3 h-3" />
                         </div>
                       </button>
@@ -674,10 +665,8 @@ function ChatContent() {
                     <div key={index} className="space-y-3">
                       {message.role === "user" ? (
                         <div className="flex justify-end">
-                          <div className="max-w-[85%] md:max-w-[75%] border border-border bg-card p-4 rounded-xs">
-                            <div className="flex items-center justify-between font-mono text-[10px] text-primary mb-1">
-                              <span>[QUERY // SCHOLAR]</span>
-                            </div>
+                          <div className="max-w-[85%] md:max-w-[75%] border border-border bg-card p-4 rounded-lg">
+                            <p className="text-xs font-medium text-primary mb-1">You</p>
                             <p className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">
                               {message.content}
                             </p>
@@ -685,46 +674,43 @@ function ChatContent() {
                         </div>
                       ) : (
                         <div className="border-l-2 border-primary pl-4 md:pl-6 py-2">
-                          <div className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground uppercase mb-2">
-                            <Database className="w-3 h-3 text-primary" />
-                            <span>SYNTHESIS // GROQ LLAMA-3.3 + PGVECTOR</span>
-                          </div>
+                          <p className="text-xs font-medium text-muted-foreground mb-2">Vidyra</p>
 
-                          <div className="font-serif text-[15px] leading-relaxed text-foreground whitespace-pre-wrap">
+                          <div className="text-[15px] leading-relaxed text-foreground whitespace-pre-wrap">
                             {message.content}
                           </div>
 
-                          {/* Bibliographic Citations */}
+                          {/* Citations */}
                           {message.citations && message.citations.length > 0 && (
                             <div className="mt-5 pt-4 border-t border-border">
-                              <div className="font-mono text-[10px] text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                              <div className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1.5">
                                 <Quote className="w-3 h-3 text-primary" />
-                                <span>Verified Source Loci ({message.citations.length})</span>
+                                <span>Sources ({message.citations.length})</span>
                               </div>
 
                               <div className="space-y-2">
                                 {message.citations.map((citation, i) => (
                                   <div
                                     key={i}
-                                    className="p-3 bg-card border border-border rounded-xs text-xs font-mono"
+                                    className="p-3 bg-card border border-border rounded-md text-xs"
                                   >
                                     {typeof citation === "string" ? (
                                       <span className="text-foreground">{citation}</span>
                                     ) : (
                                       <div>
-                                        <div className="flex items-center justify-between text-primary font-bold mb-1">
+                                        <div className="flex items-center justify-between text-primary font-medium mb-1">
                                           <span>
-                                            [REF-{String(citation.number ?? i + 1).padStart(2, "0")}] {citation.file_name || citation.source_id || "Document"}
+                                            [{citation.number ?? i + 1}] {citation.file_name || citation.source_id || "Document"}
                                           </span>
                                           {citation.page_number != null && (
-                                            <span className="text-muted-foreground text-[10px]">
-                                              PAGE {citation.page_number}
+                                            <span className="text-muted-foreground text-xs">
+                                              Page {citation.page_number}
                                             </span>
                                           )}
                                         </div>
                                         {citation.text_snippet && (
-                                          <p className="text-[11px] font-sans italic text-muted-foreground mt-1 leading-relaxed border-l border-border pl-2">
-                                            "{citation.text_snippet}"
+                                          <p className="text-xs italic text-muted-foreground mt-1 leading-relaxed border-l border-border pl-2">
+                                            &quot;{citation.text_snippet}&quot;
                                           </p>
                                         )}
                                       </div>
@@ -741,11 +727,11 @@ function ChatContent() {
 
                   {isSending && !isAssistantStreaming && (
                     <div className="border-l-2 border-primary pl-4 md:pl-6 py-2">
-                      <div className="flex items-center gap-2 font-mono text-[10px] text-muted-foreground uppercase mb-2">
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
                         <Spinner className="w-3 h-3 text-primary" />
-                        <span>RETRIEVING 768-D EMBEDDINGS & SYNTHESIZING...</span>
+                        <span>Searching course materials...</span>
                       </div>
-                      <div className="h-4 w-48 bg-muted/40 animate-pulse rounded-xs" />
+                      <div className="h-4 w-48 bg-muted/40 animate-pulse rounded" />
                     </div>
                   )}
 
@@ -755,7 +741,7 @@ function ChatContent() {
             </div>
           </div>
 
-          {/* Workstation Dispatch Bar */}
+          {/* Input Bar */}
           {selectedCourse && (
             <div className="border-t border-border bg-card/80 p-4">
               <div className="max-w-4xl mx-auto">
@@ -764,29 +750,28 @@ function ChatContent() {
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder="Pose an academic inquiry against this course corpus..."
-                    className="min-h-[56px] max-h-[160px] resize-none font-sans text-sm rounded-xs border-border bg-background"
+                    placeholder="Ask a question about this course..."
+                    className="min-h-[56px] max-h-[160px] resize-none text-sm border-border bg-background"
                     disabled={isSending}
                   />
                   <Button
                     onClick={handleSend}
                     disabled={!input.trim() || isSending}
-                    className="h-auto px-5 rounded-xs font-mono text-xs gap-1.5 shrink-0"
+                    className="h-auto px-5 text-sm gap-1.5 shrink-0"
                   >
                     {isSending ? (
                       <Spinner className="w-4 h-4" />
                     ) : (
                       <>
-                        <span>TRANSMIT</span>
+                        <span>Send</span>
                         <Send className="w-3.5 h-3.5" />
                       </>
                     )}
                   </Button>
                 </div>
-                <div className="flex items-center justify-between text-[10px] font-mono text-muted-foreground mt-2 px-1">
-                  <span>[ENTER] TO DISPATCH · [SHIFT + ENTER] FOR NEWLINE</span>
-                  <span>GROUNDED IN PGVECTOR COSINE SIMILARITY</span>
-                </div>
+                <p className="text-[11px] text-muted-foreground mt-2 px-1">
+                  Press Enter to send, Shift + Enter for a new line.
+                </p>
               </div>
             </div>
           )}

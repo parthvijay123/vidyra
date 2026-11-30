@@ -12,14 +12,13 @@ import {
   LogOut,
   Menu,
   X,
-  Radio,
 } from "lucide-react";
 import { useState } from "react";
 
 const navItems = [
-  { href: "/dashboard", label: "Dashboard", index: "01", icon: LayoutDashboard },
-  { href: "/classrooms", label: "Classrooms", index: "02", icon: BookOpen },
-  { href: "/chat", label: "AI Tutor Chat", index: "03", icon: MessageSquare },
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/classrooms", label: "Classrooms", icon: BookOpen },
+  { href: "/chat", label: "Chat", icon: MessageSquare },
 ];
 
 export function Sidebar() {
@@ -33,7 +32,7 @@ export function Sidebar() {
       <Button
         variant="outline"
         size="icon"
-        className="fixed top-4 left-4 z-50 md:hidden rounded-xs border-border bg-card text-foreground"
+        className="fixed top-4 left-4 z-50 md:hidden border-border bg-card text-foreground"
         onClick={() => setIsMobileOpen(!isMobileOpen)}
         aria-label="Toggle navigation menu"
       >
@@ -56,21 +55,11 @@ export function Sidebar() {
         )}
       >
         <div>
-          {/* Masthead */}
-          <div className="px-6 py-5 border-b border-sidebar-border flex items-baseline justify-between">
-            <Link href="/dashboard" className="flex items-baseline gap-2">
-              <span className="font-serif text-2xl tracking-tight text-sidebar-foreground">Vidyra</span>
-              <span className="font-mono text-[10px] text-primary uppercase font-bold">[CONSOLE]</span>
+          {/* Header */}
+          <div className="px-6 py-5 border-b border-sidebar-border">
+            <Link href="/dashboard" className="font-serif text-2xl tracking-tight text-sidebar-foreground">
+              Vidyra
             </Link>
-          </div>
-
-          {/* System Telemetry Tag */}
-          <div className="px-6 py-3 border-b border-sidebar-border bg-card/30 flex items-center justify-between text-[11px] font-mono text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>PGVECTOR READY</span>
-            </div>
-            <span className="text-[10px] text-sidebar-foreground/50">768-DIM</span>
           </div>
 
           {/* Navigation Items */}
@@ -83,19 +72,14 @@ export function Sidebar() {
                   href={item.href}
                   onClick={() => setIsMobileOpen(false)}
                   className={cn(
-                    "flex items-center justify-between px-3.5 py-2.5 rounded-xs text-xs font-mono tracking-wide transition-all",
+                    "flex items-center gap-3 px-3.5 py-2.5 rounded-md text-sm transition-colors",
                     isActive
-                      ? "bg-primary text-primary-foreground font-semibold shadow-xs"
+                      ? "bg-primary text-primary-foreground font-medium"
                       : "text-sidebar-foreground/75 hover:text-sidebar-foreground hover:bg-sidebar-accent"
                   )}
                 >
-                  <div className="flex items-center gap-3">
-                    <item.icon className="w-4 h-4 shrink-0 opacity-80" />
-                    <span>{item.label}</span>
-                  </div>
-                  <span className={cn("text-[10px]", isActive ? "text-primary-foreground/70" : "text-muted-foreground")}>
-                    {item.index}
-                  </span>
+                  <item.icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
                 </Link>
               );
             })}
@@ -104,17 +88,17 @@ export function Sidebar() {
 
         {/* User Account / Footer */}
         <div className="p-4 border-t border-sidebar-border space-y-3">
-          <div className="p-3 rounded-xs border border-sidebar-border bg-card/60">
-            <div className="flex items-center gap-2.5 mb-1.5">
-              <div className="w-6 h-6 rounded-xs bg-primary/20 border border-primary/40 text-primary flex items-center justify-center font-mono text-xs font-bold shrink-0">
+          <div className="p-3 rounded-md border border-sidebar-border bg-card/60">
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-full bg-primary/20 text-primary flex items-center justify-center text-xs font-semibold shrink-0">
                 {user?.name?.charAt(0).toUpperCase() || "S"}
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-sidebar-foreground truncate">
                   {user?.name || "Student"}
                 </p>
-                <p className="text-[10px] font-mono text-muted-foreground truncate">
-                  {user?.email || "student@vidyra.ac"}
+                <p className="text-[11px] text-muted-foreground truncate">
+                  {user?.email || ""}
                 </p>
               </div>
             </div>
@@ -123,11 +107,11 @@ export function Sidebar() {
           <Button
             variant="ghost"
             size="sm"
-            className="w-full justify-start gap-2 h-9 rounded-xs font-mono text-xs uppercase text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+            className="w-full justify-start gap-2 h-9 text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10"
             onClick={logout}
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Terminate Session</span>
+            <span>Sign out</span>
           </Button>
         </div>
       </aside>

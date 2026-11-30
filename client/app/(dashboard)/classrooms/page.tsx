@@ -6,7 +6,7 @@ import { classroomApi, Classroom } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "sonner";
-import { BookOpen, RefreshCw, ExternalLink, ArrowRight, FolderKanban, ShieldCheck } from "lucide-react";
+import { BookOpen, RefreshCw, ExternalLink, ArrowRight } from "lucide-react";
 
 export default function ClassroomsPage() {
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
@@ -19,7 +19,7 @@ export default function ClassroomsPage() {
       setClassrooms(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("Failed to fetch classrooms:", error);
-      toast.error("Failed to load course catalog");
+      toast.error("Failed to load courses");
       setClassrooms([]);
     } finally {
       setIsLoading(false);
@@ -39,7 +39,7 @@ export default function ClassroomsPage() {
       } else {
         await fetchClassrooms();
       }
-      toast.success("Courses synchronized from Google Classroom");
+      toast.success("Courses synced from Google Classroom");
     } catch (error) {
       console.error("Failed to sync:", error);
       toast.error(error instanceof Error ? error.message : "Sync failed");
@@ -49,116 +49,104 @@ export default function ClassroomsPage() {
   };
 
   return (
-    <div className="p-6 md:p-10 max-w-7xl mx-auto font-sans">
+    <div className="p-6 md:p-10 max-w-6xl mx-auto font-sans">
       {/* Header */}
       <div className="mb-8 border-b border-border pb-6">
-        <div className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground uppercase tracking-widest mb-2">
-          <span>DIRECTORY 02</span>
-          <span>//</span>
-          <span>GOOGLE CLASSROOM REPOSITORY</span>
-        </div>
-        <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h1 className="font-serif text-3xl md:text-4xl text-foreground font-normal tracking-tight">
-              Classroom Archives
+              Classrooms
             </h1>
-            <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
-              Course catalogs synchronized via OAuth with Google Classroom and Drive for document extraction.
+            <p className="text-sm text-muted-foreground mt-1">
+              {isLoading
+                ? "Loading your courses..."
+                : classrooms.length === 0
+                ? "No courses yet. Click sync to pull from Google Classroom."
+                : `${classrooms.length} course${classrooms.length !== 1 ? "s" : ""} synced from Google Classroom.`}
             </p>
           </div>
           <Button
             onClick={handleSync}
             disabled={isSyncing}
             size="sm"
-            className="rounded-xs font-mono text-xs gap-2 shrink-0"
+            className="gap-2 text-sm shrink-0"
           >
             {isSyncing ? (
               <Spinner className="w-3.5 h-3.5" />
             ) : (
               <RefreshCw className="w-3.5 h-3.5" />
             )}
-            <span>{isSyncing ? "SYNCHRONIZING..." : "PULL LATEST COURSES"}</span>
+            <span>{isSyncing ? "Syncing..." : "Sync courses"}</span>
           </Button>
-        </div>
-      </div>
-
-      {/* Directory Diagnostics */}
-      <div className="mb-8 border border-border bg-card/60 p-4 rounded-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4 text-xs font-mono">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <FolderKanban className="w-3.5 h-3.5 text-primary" />
-            <span>TOTAL ENROLLED:</span>
-            <span className="text-foreground font-semibold">
-              {isLoading ? "—" : `${classrooms.length} SECTIONS`}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <ShieldCheck className="w-3.5 h-3.5 text-primary" />
-            <span>AUTHENTICATION:</span>
-            <span className="text-foreground font-semibold">FERNET OAUTH2 TOKEN</span>
-          </div>
-
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <span>UPSTREAM:</span>
-            <span className="text-foreground font-semibold">CLASSROOM API V1</span>
-          </div>
         </div>
       </div>
 
       {/* Content */}
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-24 border border-border bg-card rounded-xs">
+        <div className="flex flex-col items-center justify-center py-24 border border-border bg-card rounded-lg">
           <Spinner className="w-6 h-6 text-primary mb-3" />
-          <p className="font-mono text-xs text-muted-foreground">
-            Querying active course metadata from Supabase database...
-          </p>
+          <p className="text-sm text-muted-foreground">Loading courses...</p>
         </div>
       ) : classrooms.length === 0 ? (
-        <div className="border border-dashed border-border bg-card/40 p-12 text-center rounded-xs">
+        <div className="border border-dashed border-border bg-card/40 p-12 text-center rounded-lg">
           <BookOpen className="w-10 h-10 text-muted-foreground mx-auto mb-4 opacity-50" />
           <h2 className="font-serif text-xl text-foreground font-normal mb-2">
-            No Synchronized Classrooms
+            No courses yet
           </h2>
-          <p className="text-xs font-mono text-muted-foreground max-w-lg mx-auto mb-6 leading-relaxed">
-            Your Vidyra workspace does not yet have indexed classrooms. Click below to fetch active courses and their associated drive documents.
+          <p className="text-sm text-muted-foreground max-w-lg mx-auto mb-6 leading-relaxed">
+            Click the button below to pull your active courses from Google Classroom. This requires your Google account to be connected.
           </p>
           <Button
             onClick={handleSync}
             disabled={isSyncing}
             size="sm"
-            className="rounded-xs font-mono text-xs gap-2"
+            className="gap-2 text-sm"
           >
             {isSyncing ? (
               <Spinner className="w-3.5 h-3.5" />
             ) : (
               <RefreshCw className="w-3.5 h-3.5" />
             )}
-            Synchronize From Google Classroom
+            Sync from Google Classroom
           </Button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {classrooms.map((classroom, index) => (
+          {classrooms.map((classroom) => (
             <div
               key={classroom.id}
-              className="border border-border bg-card p-6 rounded-xs flex flex-col justify-between hover:border-primary/50 transition-colors group"
+              className="border border-border bg-card p-6 rounded-lg flex flex-col justify-between hover:border-primary/50 transition-colors group"
             >
               <div>
-                <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground mb-3">
-                  <span className="text-primary font-bold">
-                    [CRS-{String(index + 1).padStart(2, "0")}]
+                <div className="flex items-center justify-between mb-3">
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-medium uppercase ${
+                      classroom.sync_status === "completed"
+                        ? "bg-emerald-950/40 text-emerald-400 border border-emerald-800/40"
+                        : classroom.sync_status === "syncing"
+                        ? "bg-amber-950/40 text-amber-400 border border-amber-800/40"
+                        : classroom.sync_status === "failed"
+                        ? "bg-destructive/20 text-destructive border border-destructive/40"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {classroom.sync_status === "completed"
+                      ? "Indexed"
+                      : classroom.sync_status === "syncing"
+                      ? "Syncing"
+                      : classroom.sync_status === "failed"
+                      ? "Failed"
+                      : "Pending"}
                   </span>
                   {classroom.classroom_id && (
                     <a
                       href={`https://classroom.google.com/c/${classroom.classroom_id}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-1 text-[11px]"
+                      className="text-muted-foreground hover:text-primary transition-colors"
                       title="Open in Google Classroom"
                     >
-                      <span className="font-mono text-[10px]">UPSTREAM</span>
-                      <ExternalLink className="w-3 h-3" />
+                      <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   )}
                 </div>
@@ -168,50 +156,26 @@ export default function ClassroomsPage() {
                 </h2>
 
                 <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed mb-4">
-                  {classroom.section || classroom.description || "Course repository without supplemental metadata."}
+                  {classroom.section || classroom.description || "No description available."}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-2 mb-4">
-                  {classroom.room && (
-                    <span className="px-2 py-0.5 rounded-xs text-[10px] font-mono bg-secondary text-secondary-foreground">
-                      LOC: {classroom.room}
-                    </span>
-                  )}
-                  {classroom.last_synced && (
-                    <span className="text-[10px] font-mono text-muted-foreground">
-                      SYNC: {new Date(classroom.last_synced).toLocaleDateString()}
-                    </span>
-                  )}
-                </div>
+                {(classroom.room || classroom.last_synced) && (
+                  <div className="flex flex-wrap items-center gap-3 mb-4 text-xs text-muted-foreground">
+                    {classroom.room && <span>Room: {classroom.room}</span>}
+                    {classroom.last_synced && (
+                      <span>Last synced: {new Date(classroom.last_synced).toLocaleDateString()}</span>
+                    )}
+                  </div>
+                )}
               </div>
 
-              <div className="pt-4 border-t border-border flex items-center justify-between">
-                <span
-                  className={`px-2 py-0.5 rounded-xs text-[10px] font-mono font-bold uppercase tracking-wider ${
-                    classroom.sync_status === "completed"
-                      ? "bg-emerald-950/40 text-emerald-400 border border-emerald-800/40"
-                      : classroom.sync_status === "syncing"
-                      ? "bg-amber-950/40 text-amber-400 border border-amber-800/40"
-                      : classroom.sync_status === "failed"
-                      ? "bg-destructive/20 text-destructive border border-destructive/40"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {classroom.sync_status === "completed"
-                    ? "INDEXED"
-                    : classroom.sync_status === "syncing"
-                    ? "SYNCING"
-                    : classroom.sync_status === "failed"
-                    ? "FAILED"
-                    : "PENDING"}
-                </span>
-
+              <div className="pt-4 border-t border-border">
                 <Link
                   href={`/classrooms/${classroom.id}`}
-                  className="font-mono text-xs text-primary hover:underline flex items-center gap-1 group-hover:translate-x-0.5 transition-transform"
+                  className="text-sm text-primary hover:underline flex items-center gap-1"
                 >
-                  <span>Inspect Dossier</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>View course</span>
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                 </Link>
               </div>
             </div>

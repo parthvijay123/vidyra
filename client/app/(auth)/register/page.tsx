@@ -30,9 +30,9 @@ export default function RegisterPage() {
     const newErrors: typeof errors = {};
     if (!name.trim()) newErrors.name = "Full name is required";
     if (!email.trim()) newErrors.email = "Email address is required";
-    else if (!/\S+@\S+\.\S+/.test(email)) newErrors.email = "Invalid academic or email address";
+    else if (!/\S+@\S+\.\S+/.test(email)) newErrors.email = "Invalid email address";
     if (!password) newErrors.password = "Password is required";
-    else if (password.length < 6) newErrors.password = "Minimum 6 characters required";
+    else if (password.length < 6) newErrors.password = "Minimum 6 characters";
     if (password !== confirmPassword) newErrors.confirmPassword = "Passwords do not match";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -45,7 +45,7 @@ export default function RegisterPage() {
     setIsLoading(true);
     try {
       await register(email, password, name);
-      toast.success("Account registered successfully");
+      toast.success("Account created successfully");
       router.push("/dashboard");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Registration failed");
@@ -59,35 +59,32 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between p-6 sm:p-12 font-sans selection:bg-primary selection:text-primary-foreground">
-      {/* Top Bar */}
+    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between p-6 sm:p-12 font-sans">
+      {/* Header */}
       <header className="flex items-center justify-between border-b border-border pb-6">
-        <Link href="/" className="inline-flex items-center gap-2 font-mono text-xs text-muted-foreground hover:text-foreground transition-colors uppercase">
-          <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Return to Index</span>
+        <Link href="/" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back</span>
         </Link>
-        <span className="font-mono text-xs text-primary uppercase font-bold tracking-widest">[VIDYRA ENROLLMENT]</span>
+        <span className="font-serif text-lg text-foreground">Vidyra</span>
       </header>
 
-      {/* Main Container */}
-      <main className="max-w-md w-full mx-auto my-12">
-        <div className="border border-border bg-card p-8 sm:p-10 rounded-xs shadow-xs space-y-6">
+      {/* Main */}
+      <main className="max-w-sm w-full mx-auto my-12">
+        <div className="space-y-6">
           <div className="space-y-2">
-            <span className="font-mono text-[11px] text-primary uppercase tracking-wider block">
-              // NEW WORKSPACE REGISTRATION
-            </span>
             <h1 className="font-serif text-3xl font-normal text-foreground tracking-tight">
-              Create student account
+              Create account
             </h1>
-            <p className="text-xs text-muted-foreground font-sans leading-relaxed">
-              Register to isolate your course files, study notes, and personal vector retrieval memory.
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Sign up to start studying with citations from your own course files.
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="name" className="font-mono text-xs text-muted-foreground uppercase block">
-                Full Name
+              <label htmlFor="name" className="text-sm text-muted-foreground block">
+                Full name
               </label>
               <Input
                 id="name"
@@ -95,14 +92,14 @@ export default function RegisterPage() {
                 placeholder="Alex Morgan"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="rounded-xs h-10 border-border bg-background font-sans text-sm focus-visible:ring-primary"
+                className="h-10 border-border bg-background text-sm"
               />
-              {errors.name && <p className="font-mono text-[11px] text-destructive">{errors.name}</p>}
+              {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="email" className="font-mono text-xs text-muted-foreground uppercase block">
-                Institutional / Personal Email
+              <label htmlFor="email" className="text-sm text-muted-foreground block">
+                Email
               </label>
               <Input
                 id="email"
@@ -110,14 +107,14 @@ export default function RegisterPage() {
                 placeholder="alex@university.edu"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="rounded-xs h-10 border-border bg-background font-sans text-sm focus-visible:ring-primary"
+                className="h-10 border-border bg-background text-sm"
               />
-              {errors.email && <p className="font-mono text-[11px] text-destructive">{errors.email}</p>}
+              {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="password" className="font-mono text-xs text-muted-foreground uppercase block">
-                Access Password
+              <label htmlFor="password" className="text-sm text-muted-foreground block">
+                Password
               </label>
               <Input
                 id="password"
@@ -125,14 +122,14 @@ export default function RegisterPage() {
                 placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="rounded-xs h-10 border-border bg-background font-sans text-sm focus-visible:ring-primary"
+                className="h-10 border-border bg-background text-sm"
               />
-              {errors.password && <p className="font-mono text-[11px] text-destructive">{errors.password}</p>}
+              {errors.password && <p className="text-xs text-destructive">{errors.password}</p>}
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="confirmPassword" className="font-mono text-xs text-muted-foreground uppercase block">
-                Confirm Password
+              <label htmlFor="confirmPassword" className="text-sm text-muted-foreground block">
+                Confirm password
               </label>
               <Input
                 id="confirmPassword"
@@ -140,54 +137,50 @@ export default function RegisterPage() {
                 placeholder="••••••••"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="rounded-xs h-10 border-border bg-background font-sans text-sm focus-visible:ring-primary"
+                className="h-10 border-border bg-background text-sm"
               />
               {errors.confirmPassword && (
-                <p className="font-mono text-[11px] text-destructive">{errors.confirmPassword}</p>
+                <p className="text-xs text-destructive">{errors.confirmPassword}</p>
               )}
             </div>
 
             <Button
               type="submit"
               disabled={isLoading}
-              className="w-full h-11 rounded-xs font-mono text-xs uppercase tracking-wider bg-primary text-primary-foreground hover:bg-primary/90 mt-2"
+              className="w-full h-11 bg-primary text-primary-foreground hover:bg-primary/90 mt-2"
             >
-              {isLoading ? <Spinner className="w-4 h-4 mr-2" /> : "Complete Registration"}
+              {isLoading ? <Spinner className="w-4 h-4 mr-2" /> : "Create account"}
             </Button>
           </form>
 
-          <div className="relative py-2 flex items-center justify-center">
-            <div className="absolute inset-0 flex items-center">
-              <span className="w-full border-t border-border" />
-            </div>
-            <span className="relative bg-card px-3 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-              Or Fast-Track
-            </span>
+          <div className="relative flex items-center">
+            <div className="flex-1 border-t border-border" />
+            <span className="px-3 text-xs text-muted-foreground">or</span>
+            <div className="flex-1 border-t border-border" />
           </div>
 
           <Button
             type="button"
             variant="outline"
-            className="w-full h-11 rounded-xs font-mono text-xs uppercase tracking-wider border-border hover:bg-background gap-2 flex items-center justify-center cursor-pointer"
+            className="w-full h-11 border-border gap-2 flex items-center justify-center cursor-pointer"
             onClick={handleGoogleLogin}
           >
-            <span>Google Classroom Single Sign-On</span>
+            <span>Continue with Google</span>
             <ArrowUpRight className="w-4 h-4 text-muted-foreground" />
           </Button>
 
-          <div className="pt-4 border-t border-border flex items-center justify-between font-mono text-[11px] text-muted-foreground">
-            <span>Already enrolled?</span>
+          <div className="text-sm text-muted-foreground flex items-center justify-between pt-2">
+            <span>Already have an account?</span>
             <Link href="/login" className="text-primary hover:underline">
-              Sign in to workspace →
+              Sign in →
             </Link>
           </div>
         </div>
       </main>
 
-      {/* Footer Colophon */}
-      <footer className="border-t border-border pt-6 flex flex-col sm:flex-row items-center justify-between font-mono text-xs text-muted-foreground gap-2">
-        <span>Vidyra Academic Systems · Identity Gateway</span>
-        <span>Standard Security Isolation</span>
+      {/* Footer */}
+      <footer className="border-t border-border pt-6 text-xs text-muted-foreground">
+        <span>© Vidyra</span>
       </footer>
     </div>
   );
