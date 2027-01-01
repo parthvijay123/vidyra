@@ -12,7 +12,7 @@ import { normalizeMath } from "@/lib/math";
 import { History, LoaderCircle, Plus, ArrowUpRight } from "lucide-react";
 import { Composer } from "@/components/composer";
 import { Sessions } from "@/components/sessions";
-import { answerSources, api, ask, type Message } from "@/lib/api";
+import { answerSources, api, ask, cleanExcerpt, normalizeCitations, type Message } from "@/lib/api";
 import { prompts, sampleAnswer } from "@/lib/demo";
 import { useAuth } from "@/lib/auth-context";
 
@@ -35,7 +35,7 @@ function Answer({ message }: { message: Message }) {
             skipHtml
             components={{ img: () => null, a: ({ children }) => <span>{children}</span> }}
           >
-            {normalizeMath(message.content.replace(/【(\d+)】/g, "[$1]"))}
+            {normalizeMath(normalizeCitations(message.content))}
           </Markdown>
         </div>
       )}
@@ -45,7 +45,7 @@ function Answer({ message }: { message: Message }) {
             [{c.number}] {c.file_name}
             {c.page_number != null && " · p. " + c.page_number}
           </summary>
-          <p>{c.text_snippet}</p>
+          <p>{cleanExcerpt(c.text_snippet)}</p>
         </details>
       ))}
     </article>

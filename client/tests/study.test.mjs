@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerSources, readAnswer } from "../lib/api.ts";
+import { answerSources, cleanExcerpt, normalizeCitations, readAnswer } from "../lib/api.ts";
 import { sampleCourses, sampleMaterials, sampleAnswer, prompts } from "../lib/demo.ts";
 
 function stream(text) {
@@ -28,6 +28,15 @@ test("only cited passages appear when a reply uses numbered references", () => {
   const citations = [{ number: 1 }, { number: 2 }, { number: 3 }];
   assert.deepEqual(answerSources({ content: "See 【2】 and [3].", citations }), citations.slice(1));
   assert.deepEqual(answerSources({ content: "No explicit reference", citations }), citations);
+});
+
+test("extended source labels select one passage and PDF markup stays out of excerpts", () => {
+  const content = "See page eight【1†source: example.pdf, page 8】.";
+  const citations = [{ number: 1 }, { number: 2 }];
+  assert.equal(normalizeCitations(content), "See page eight[1].");
+  assert.deepEqual(answerSources({ content, citations }), [citations[0]]);
+  const excerpt = "<!-- Start of picture text -->A<br>\uf031 B<br><!-- End of picture text -->";
+  assert.equal(cleanExcerpt(excerpt), "A\n• B");
 });
 
 test("history can return null citations for a saved question", () => {

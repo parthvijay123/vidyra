@@ -35,11 +35,23 @@ export interface Message {
   citations?: Citation[] | null;
 }
 
+export function normalizeCitations(content: string) {
+  return content.replace(/【(\d+)(?:†[^】\n]*)?】/g, "[$1]");
+}
+
+export function cleanExcerpt(text: string) {
+  return text
+    .replace(/<!--\s*(?:Start|End) of picture text\s*-->/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/\uf031/g, "•")
+    .trim();
+}
+
 // Retrieval returns candidates. Keep the original numbers when the answer cites a subset.
 export function answerSources({ content, citations }: Message) {
   if (!citations?.length) return [];
   const numbers = new Set(
-    Array.from(content.matchAll(/(?:\[|【)(\d+)(?:\]|】)/g), (match) => Number(match[1])),
+    Array.from(normalizeCitations(content).matchAll(/\[(\d+)\]/g), (match) => Number(match[1])),
   );
   const cited = citations.filter((source) => numbers.has(source.number));
   return cited.length ? cited : citations;
