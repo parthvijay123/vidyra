@@ -13,6 +13,7 @@ Usage:
 
 import logging
 import traceback
+from tempfile import TemporaryDirectory
 from datetime import datetime, timezone
 
 from langgraph.checkpoint.memory import MemorySaver
@@ -132,7 +133,9 @@ async def run_indexing(
         graph = _build_graph()
         workflow = graph.compile(checkpointer=checkpointer)
 
-        result = await workflow.ainvoke(initial_state, config=config)
+        with TemporaryDirectory(prefix="vidyra-") as work_dir:
+            initial_state["work_dir"] = work_dir
+            result = await workflow.ainvoke(initial_state, config=config)
         logger.info(
             f"Indexing completed for file_id={file_id}: "
             f"status={result.get('status')}"

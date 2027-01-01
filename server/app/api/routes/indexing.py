@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import os
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, status
@@ -10,12 +9,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.auth import get_current_user
 from app.core.database import get_db
+from app.core.config import settings
+from app.core.utils import validate_groq_key
 from app.models.database import Course, File, User
 from app.rag.vector_store import VidyraVectorStore
 from app.workflows.indexing_workflow import run_indexing
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def indexing_key(x_groq_api_key: Optional[str] = Header(None, alias="X-Groq-Api-Key")) -> str:
+    key = x_groq_api_key or settings.GROQ_API_KEY
+    try:
+        validate_groq_key(key)
+    except ValueError:
+        raise HTTPException(503, "Indexing needs a Groq API key on the server.")
+    return key
 
 
 # ── Response Models ──────────────────────────────────────────────
@@ -49,7 +59,7 @@ class BatchIndexingResponse(BaseModel):
 async def start_indexing(
     file_id: str,
     background_tasks: BackgroundTasks,
-    x_groq_api_key: str = Header(..., alias="X-Groq-Api-Key"),
+    x_groq_api_key: str = Depends(indexing_key),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -59,11 +69,11 @@ async def start_indexing(
     Launches the LangGraph workflow in the background:
     download → process → chunk → embed → update_db
 
-    Requires the user's Groq API key in the X-Groq-Api-Key header.
+    Uses the server key unless the request supplies one.
     """
     # Verify file exists and belongs to user
     result = await db.execute(
-        select(File).where(File.id == file_id, File.user_id == user.id)
+        select(File).where(File.id == file_id, File.user_id == user.id, File.is_deleted.is_(False)).with_for_update()
     )
     file_record = result.scalar_one_or_none()
     if not file_record:
@@ -72,26 +82,16 @@ async def start_indexing(
             detail=f"File {file_id} not found",
         )
 
+    if file_record.processing_status == "processing":
+        raise HTTPException(409, "Indexing is already in progress.")
     if file_record.processing_status == "completed":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="File already indexed. Delete first to re-index.",
         )
 
-    has_local_copy = bool(
-        file_record.local_path and os.path.exists(file_record.local_path)
-    )
-    if not file_record.drive_id and not has_local_copy:
-        file_record.processing_status = "failed"
-        file_record.processing_error = (
-            "Cannot index file: no drive_id and local file is unavailable. "
-            "Re-upload this file or sync it again from Classroom."
-        )
-        await db.commit()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=file_record.processing_error,
-        )
+    if not file_record.storage_key:
+        raise HTTPException(409, "Sync Classroom files or upload this file again before indexing.")
 
     # Mark as processing — commit (not flush!) to release the row lock
     # before the background task tries to UPDATE the same row with its own session.
@@ -129,7 +129,7 @@ async def start_indexing(
 async def start_course_indexing(
     course_id: str,
     background_tasks: BackgroundTasks,
-    x_groq_api_key: str = Header(..., alias="X-Groq-Api-Key"),
+    x_groq_api_key: str = Depends(indexing_key),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -154,8 +154,9 @@ async def start_course_indexing(
         select(File).where(
             File.course_id == course_id,
             File.user_id == user.id,
+            File.is_deleted.is_(False),
             File.processing_status.in_(["pending", "failed"]),
-        )
+        ).with_for_update(skip_locked=True)
     )
     pending_files = files_result.scalars().all()
 
@@ -172,10 +173,7 @@ async def start_course_indexing(
     unindexable_count = 0
     file_ids = []
     for file_record in pending_files:
-        has_local_copy = bool(
-            file_record.local_path and os.path.exists(file_record.local_path)
-        )
-        if file_record.drive_id or has_local_copy:
+        if file_record.storage_key:
             file_record.processing_status = "processing"
             file_record.processing_error = None
             file_ids.append(file_record.id)
@@ -183,8 +181,7 @@ async def start_course_indexing(
         else:
             file_record.processing_status = "failed"
             file_record.processing_error = (
-                "Cannot index file: no drive_id and local file is unavailable. "
-                "Re-upload this file or sync it again from Classroom."
+                "Sync Classroom files or upload this file again before indexing."
             )
             unindexable_count += 1
 
@@ -298,7 +295,11 @@ async def delete_from_index(
         vector_store = VidyraVectorStore(user_id=user.id)
         await asyncio.to_thread(vector_store.delete_by_file, file_id)
     except Exception as e:
-        logger.warning(f"Vector store deletion failed (may not exist): {e}")
+        logger.exception("Vector store deletion failed")
+        raise HTTPException(502, "Could not remove the file from search. Try again.") from e
+
+    from app.rag.retriever import invalidate_retriever_cache
+    invalidate_retriever_cache(user.id)
 
     # Reset file status
     file_record.processing_status = "pending"

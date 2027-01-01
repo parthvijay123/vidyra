@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update
+from sqlalchemy import select, update, func, and_
 from pydantic import BaseModel, ConfigDict
 
 from app.api.routes.auth import get_current_user
@@ -12,6 +12,7 @@ from app.core.exceptions import ClassroomAPIError, DriveAPIError, to_http_except
 from app.services.google_auth import GoogleAuthService
 from app.services.classroom_service import ClassroomService
 from app.services.file_service import FileService
+from app.core.utils import detect_file_type
 from app.models.database import User, Course, File
 
 router = APIRouter()
@@ -39,6 +40,7 @@ class FileResponse(BaseModel):
     detected_type: Optional[str] = None
     processing_status: str
     file_size: Optional[int] = None
+    web_view_link: Optional[str] = None
 
 class SyncStatusResponse(BaseModel):
     course_id: str
@@ -55,15 +57,21 @@ async def list_courses(
     """
     List all synced courses for the user.
     """
+    # Count stored files, including uploads, instead of relying on stale sync counters.
     result = await db.execute(
-        select(Course).where(Course.user_id == user.id, Course.is_active == True)
+        select(Course, func.count(File.id), func.count(File.id).filter(File.processing_status == "completed"))
+        .outerjoin(File, and_(File.course_id == Course.id, File.user_id == user.id, File.is_deleted.is_(False)))
+        .where(Course.user_id == user.id, Course.is_active.is_(True))
+        .group_by(Course.id)
+        .order_by(Course.last_synced.desc().nulls_last(), Course.name)
     )
-    courses = result.scalars().all()
-    
-    return [CourseResponse.model_validate(course) for course in courses]
+    return [
+        CourseResponse.model_validate(course).model_copy(update={"total_files": total, "processed_files": ready})
+        for course, total, ready in result
+    ]
 
 
-@router.get("/courses/sync")
+@router.post("/courses/sync")
 async def sync_courses_from_classroom(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
@@ -140,13 +148,15 @@ async def sync_course_files(
     Downloads files from Drive and creates File records.
     """
     result = await db.execute(
-        select(Course).where(Course.id == course_id, Course.user_id == user.id)
+        select(Course).where(Course.id == course_id, Course.user_id == user.id).with_for_update()
     )
     course = result.scalar_one_or_none()
     
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
     
+    if course.sync_status == "syncing":
+        raise HTTPException(409, "A sync is already in progress.")
     course.sync_status = "syncing"
     await db.commit()
     
@@ -182,7 +192,7 @@ async def list_course_files(
         raise HTTPException(status_code=404, detail="Course not found")
     
     result = await db.execute(
-        select(File).where(File.course_id == course_id, File.is_deleted == False)
+        select(File).where(File.course_id == course_id, File.user_id == user.id, File.is_deleted.is_(False)).order_by(File.created_at.desc())
     )
     files = result.scalars().all()
     
@@ -208,6 +218,7 @@ async def _sync_course_files_background(user_id: str, course_id: str, classroom_
             
             downloaded_count = 0
             skipped_count = 0
+            failed_count = 0
             
             for cf in classroom_files:
                 drive_id = cf.get('drive_id')
@@ -229,43 +240,33 @@ async def _sync_course_files_background(user_id: str, course_id: str, classroom_
                 )
                 existing_file = result.scalar_one_or_none()
                 
-                if existing_file:
-                    logger.debug(f"[sync] Already exists: {cf['drive_name']}")
+                if existing_file and existing_file.storage_key:
                     skipped_count += 1
-                    continue  
-                
+                    continue
+
                 try:
-                    logger.info(f"[sync] Downloading: {cf['drive_name']} (mime={cf.get('mime_type')})")
-                    local_path, file_size, file_hash = await file_service.download_file(
-                        drive_id,
-                        cf['drive_name'],
-                        user_id
+                    # Older records used a machine-local path. Keep their IDs and indexes.
+                    record = existing_file or File(
+                        id=str(uuid.uuid4()), user_id=user_id, course_id=course_id,
+                        drive_id=drive_id, drive_name=cf["drive_name"], mime_type=cf["mime_type"],
+                        web_view_link=cf["web_view_link"],
+                        detected_type=detect_file_type(cf["mime_type"], cf["drive_name"]),
+                        processing_status="pending",
                     )
-                    
-                    detected_type = file_service.detect_file_type(cf['mime_type'], cf['drive_name'])
-                    
-                    new_file = File(
-                        id=str(uuid.uuid4()),
-                        user_id=user_id,
-                        course_id=course_id,
-                        drive_id=drive_id,
-                        drive_name=cf['drive_name'],
-                        mime_type=cf['mime_type'],
-                        web_view_link=cf['web_view_link'],
-                        local_path=local_path,
-                        file_size=file_size,
-                        file_hash=file_hash,
-                        detected_type=detected_type,
-                        processing_status="pending"
-                    )
-                    db.add(new_file)
+                    key, size, digest = await file_service.download_file(drive_id, record.id, user_id)
+                    record.storage_key = key
+                    record.file_size = size
+                    record.file_hash = digest
+                    db.add(record)
+                    await db.commit()
                     downloaded_count += 1
-                    logger.info(f"[sync] Downloaded: {cf['drive_name']} ({file_size} bytes)")
-                
                 except DriveAPIError as e:
+                    failed_count += 1
                     logger.warning(f"[sync] Download FAILED for {cf['drive_name']}: {e}")
                     continue
                 except Exception as e:
+                    await db.rollback()
+                    failed_count += 1
                     logger.error(f"[sync] Unexpected error for {cf['drive_name']}: {e}")
                     continue
             
@@ -273,8 +274,8 @@ async def _sync_course_files_background(user_id: str, course_id: str, classroom_
                 update(Course)
                 .where(Course.id == course_id)
                 .values(
-                    sync_status="completed",
-                    sync_error=None,
+                    sync_status="failed" if failed_count else "completed",
+                    sync_error=f"{failed_count} downloads failed" if failed_count else None,
                     last_synced=datetime.now(timezone.utc),
                     total_files=len(classroom_files),
                     updated_at=datetime.now(timezone.utc)
@@ -288,6 +289,7 @@ async def _sync_course_files_background(user_id: str, course_id: str, classroom_
             )
         
         except Exception as e:
+            await db.rollback()
             logger.error(f"[sync] Background sync FAILED: {e}", exc_info=True)
             await db.execute(
                 update(Course)

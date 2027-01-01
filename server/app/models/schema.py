@@ -90,7 +90,7 @@ class File(Base):
     mime_type = Column(String(255), nullable=True)
     web_view_link = Column(String(1024), nullable=True)
     
-    local_path = Column(String(1024), nullable=True)
+    storage_key = Column(String(256), nullable=True)
     file_size = Column(BigInteger, nullable=True)  # 64-bit: supports files > 2.1 GB
     file_hash = Column(String(64), nullable=True)  
     

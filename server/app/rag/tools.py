@@ -20,37 +20,16 @@ from app.rag.retriever import build_retriever
 
 logger = logging.getLogger(__name__)
 
-import time as _time
-
-_citation_cache: dict[str, tuple[list, float]] = {}  # session_id → (citations, timestamp)
-_CITATION_TTL = 300  # 5 minutes
-
-
-def _evict_stale_citations() -> None:
-    """Remove citation entries older than _CITATION_TTL."""
-    now = _time.time()
-    stale = [k for k, (_, ts) in _citation_cache.items() if now - ts > _CITATION_TTL]
-    for k in stale:
-        del _citation_cache[k]
-
-
-def get_citations(session_id: str) -> list:
-    """Get and clear cached citations for a session (called by chat.py)."""
-    _evict_stale_citations()
-    entry = _citation_cache.pop(session_id, None)
-    return entry[0] if entry else []
-
-
 # Tool 1: Search course materials (with relevance filtering) 
 
 def _make_search_course_materials(
-    user_id: str, groq_api_key: str, course_id: Optional[str] = None, session_id: Optional[str] = None,
+    user_id: str, groq_api_key: str, course_id: Optional[str] = None, sources: Optional[list] = None,
 ):
     """Factory: returns a tool bound to the user's vector store."""
-    cache_key = session_id or user_id
+    citations = sources if sources is not None else []
 
-    @tool
-    def search_course_materials(query: str) -> str:
+    @tool(response_format="content_and_artifact")
+    def search_course_materials(query: str) -> tuple[str, list]:
         """Search the student's indexed course materials (PDFs, images, documents).
         Returns numbered source blocks with citations and relevance scores.
         Use this for ANY question related to the student's course — including
@@ -76,47 +55,46 @@ def _make_search_course_materials(
                 )
 
             if not relevant_docs:
-                _citation_cache[cache_key] = ([], _time.time())
                 return (
                     file_header +
                     "No specific content chunks matched this query. "
                     "The file names above show what materials are available."
-                )
+                ), []
 
             # Build formatted text for the LLM
             blocks = []
-            for i, doc in enumerate(relevant_docs, 1):
+            matches = []
+            for doc in relevant_docs:
                 meta = doc.metadata
                 source = meta.get("file_name", "unknown")
                 page = meta.get("page_number")
                 score = meta.get("relevance_score", 0.0)
-                header = f"[{i}] (source: {source}"
+                # A long preceding chunk should not hide the passage that actually matched.
+                passage = meta.get("matched_text") or doc.page_content
+                snippet = passage[:settings.RAG_CHUNK_SIZE + 200]
+                # The list belongs to this one answer, even when the model searches twice.
+                citations.append({
+                    "number": len(citations) + 1,
+                    "file_name": source,
+                    "source_type": detect_source_type(source),
+                    "source_id": meta.get("source_id"),
+                    "page_number": page,
+                    "start_time": meta.get("start_time"),
+                    "end_time": meta.get("end_time"),
+                    "text_snippet": snippet,
+                })
+                matches.append(citations[-1])
+                header = f"[{len(citations)}] (source: {source}"
                 if page is not None:
                     header += f", page {page}"
                 header += f", relevance: {score:.2f})"
-                # Retriever already expanded with neighbour context
-                content = doc.page_content or meta.get("parent_content", "")
-                blocks.append(f"{header}\n{content[:300]}")
+                blocks.append(f"{header}\n{snippet}")
 
-            # Store structured citations in cache
-            _citation_cache[cache_key] = ([
-                {
-                    "id": i,
-                    "file_name": doc.metadata.get("file_name", "unknown"),
-                    "source_type": detect_source_type(doc.metadata.get("file_name", "")),
-                    "page_number": doc.metadata.get("page_number"),
-                    "start_time": doc.metadata.get("start_time"),
-                    "end_time": doc.metadata.get("end_time"),
-                    "relevance_score": round(doc.metadata.get("relevance_score", 0.0), 3),
-                    "content": doc.page_content[:200],
-                }
-                for i, doc in enumerate(relevant_docs, 1)
-            ], _time.time())
-
-            return file_header + "\n\n".join(blocks)
+            # LangGraph stores the artifact with this tool result for later history reads.
+            return file_header + "\n\n".join(blocks), matches
         except Exception as e:
             logger.error(f"Course search failed: {e}")
-            return f"Course material search failed: {e}"
+            return "Course material search failed. Ask the student to try again.", []
 
     return search_course_materials
 
@@ -282,11 +260,11 @@ def build_agent_tools(
     user_id: str,
     groq_api_key: str,
     course_id: Optional[str] = None,
-    session_id: Optional[str] = None,
+    sources: Optional[list] = None,
 ) -> list:
     """Build the complete tool set (4 tools) for the tutor agent."""
     return [
-        _make_search_course_materials(user_id, groq_api_key, course_id, session_id),
+        _make_search_course_materials(user_id, groq_api_key, course_id, sources),
         _make_search_web(groq_api_key),
         _make_generate_flashcards(user_id, groq_api_key, course_id),
         _make_summarize_topic(user_id, groq_api_key, course_id),

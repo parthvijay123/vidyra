@@ -63,12 +63,7 @@ function appendSelectedSetCookies(
 }
 
 export async function GET(request: NextRequest) {
-  let origin = "https://client-sooty-ten-65.vercel.app";
-  try {
-    origin = getRequestOrigin(request);
-  } catch {
-    origin = request.nextUrl.origin;
-  }
+  const origin = getRequestOrigin(request);
 
   try {
     const backendBase = getBackendUrl();
@@ -128,7 +123,7 @@ export async function GET(request: NextRequest) {
   } catch (err) {
     console.error("[api/auth/login] Critical unexpected error:", err);
     return NextResponse.redirect(
-      new URL(`${FRONTEND_CALLBACK_PATH}?error=${encodeURIComponent(String(err))}`, origin),
+      new URL(`${FRONTEND_CALLBACK_PATH}?error=sign_in_failed`, origin),
       { status: 303 }
     );
   }

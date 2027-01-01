@@ -232,21 +232,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (backendResponse.status >= 400) {
-    let detail = "Authentication failed";
-    try {
-      const responseText = await backendResponse.text();
-      if (responseText) {
-        try {
-          const responseJson = JSON.parse(responseText);
-          detail = responseJson.detail || responseJson.message || responseText;
-        } catch {
-          detail = responseText;
-        }
-      }
-    } catch {
-      // Keep default error detail.
-    }
-    return redirectWithError(origin, detail);
+    return redirectWithError(origin, "sign_in_failed");
   }
 
   const response = NextResponse.redirect(`${origin}${FRONTEND_CALLBACK_PATH}`, {

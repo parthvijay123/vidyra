@@ -1,8 +1,7 @@
 """
 Async database engine and session management for Vidyra.
 
-Uses PostgreSQL via asyncpg with connection to Supabase (direct, bypassing pooler).
-Direct connections support all asyncpg features including prepared statements.
+Uses PostgreSQL via asyncpg, including the Supabase session pooler.
 """
 
 import ssl
@@ -13,12 +12,10 @@ from sqlalchemy.orm import declarative_base
 
 from app.core.config import settings
 
-# ── SSL context ─────────────────────────────────────────────────────
-# Supabase requires TLS but uses a custom CA. We disable hostname
-# verification while keeping full encryption in transit.
-_ssl_ctx = ssl.create_default_context()
-_ssl_ctx.check_hostname = False
-_ssl_ctx.verify_mode = ssl.CERT_NONE
+# The Supabase pooler uses a private CA. Require a matching hostname and chain.
+_ssl_ctx = ssl.create_default_context(
+    cafile=None if settings.database_ca == "system" else settings.database_ca
+)
 
 # statement_cache_size=0 ensures compatibility with both direct connections
 # and Supabase IPv4 connection poolers (PgBouncer).
@@ -26,10 +23,10 @@ engine = create_async_engine(
     settings.DATABASE_URL,
     echo=False,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
+    pool_size=3,
+    max_overflow=3,
     connect_args={
-        "ssl": _ssl_ctx,
+        "ssl": "prefer" if settings.local_database else _ssl_ctx,
         "statement_cache_size": 0,
     },
 )
@@ -55,7 +52,12 @@ async def init_db() -> None:
             await conn.run_sync(Base.metadata.create_all)
         print("Database schema successfully verified and initialized.")
     except Exception as exc:
-        print(f"Warning: database schema initialization encountered error: {exc}")
+        if "tenant or user not found" in str(exc).lower() or "enotfound" in str(exc).lower():
+            raise RuntimeError(
+                "Database unavailable. Check whether the Supabase project is paused, "
+                "then verify the session pooler host and username in DATABASE_URL."
+            ) from None
+        raise
 
 
 async def close_db() -> None:

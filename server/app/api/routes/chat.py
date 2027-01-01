@@ -25,7 +25,6 @@ from app.core.config import settings
 from app.core.utils import validate_groq_key
 from app.models.database import User
 from app.rag.agent import build_tutor_agent, invoke_agent, stream_agent, _get_checkpointer
-from app.rag.tools import get_citations
 from app.rag.memory import clear_session, get_session_messages, list_user_sessions
 
 logger = logging.getLogger(__name__)
@@ -71,6 +70,7 @@ class MessageResponse(BaseModel):
 
     role: str
     content: str
+    citations: Optional[List[CitationResponse]] = None
 
 
 class HistoryResponse(BaseModel):
@@ -82,6 +82,14 @@ class HistoryResponse(BaseModel):
 
 
 # ─── Endpoints ────────────────────────────────────────────────────────
+
+def owned_session(user_id: str, session_id: Optional[str]) -> str:
+    if not session_id:
+        return f"{user_id}_{uuid.uuid4().hex[:12]}"
+    if not session_id.startswith(f"{user_id}_"):
+        raise HTTPException(403, "This chat belongs to another account.")
+    return session_id
+
 
 @router.post("/query", response_model=QueryResponse)
 async def chat_query(
@@ -96,13 +104,11 @@ async def chat_query(
     The AI tutor agent decides how to handle the query:
     - General questions → answered directly
     - Course questions → searches materials with citations
-    - Unknown topics → searches the web via Groq
+    - Explicit web search requests → searches the web via Groq
     - Flashcard requests → generates study flashcards
     - Summary requests → summarizes course topics
 
-    **Headers required**:
-      - `Authorization: Bearer <jwt>`
-      - `X-Groq-Api-Key: gsk_...`
+    Uses the authenticated cookie session and configured server key.
 
     **Optional fields**:
       - `session_id`: Reuse a session for follow-up questions.
@@ -123,7 +129,8 @@ async def chat_query(
         )
 
     # ── Session management ────────────────────────────────────────
-    session_id = request.session_id or f"{user.id}_{uuid.uuid4().hex[:12]}"
+    session_id = owned_session(user.id, request.session_id)
+    sources = []
 
     try:
         # ── Build checkpointer off-thread to avoid blocking event loop ─
@@ -134,33 +141,20 @@ async def chat_query(
             user_id=user.id,
             groq_api_key=final_api_key,
             course_id=request.course_id,
-            session_id=session_id,
+            sources=sources,
             checkpointer=checkpointer,
         )
 
         result = await invoke_agent(
             agent=agent,
             query=request.question,
+            course_id=request.course_id,
             session_id=session_id,
         )
 
         answer = result.get("answer", "I could not generate a response.")
 
-        # ── Get citations from tool cache (structured JSON) ──
-        sources = get_citations(session_id)
-        citations = [
-            CitationResponse(
-                number=s["id"],
-                source_id=None,
-                file_name=s["file_name"],
-                source_type=s.get("source_type", "document"),
-                page_number=s.get("page_number"),
-                start_time=s.get("start_time"),
-                end_time=s.get("end_time"),
-                text_snippet=s.get("content", "")[:200],
-            )
-            for s in sources
-        ]
+        citations = [CitationResponse(**source) for source in sources]
 
         logger.info(
             f"Chat query completed: user={user.id}, "
@@ -181,7 +175,7 @@ async def chat_query(
         logger.error(f"Chat query failed: {e}", exc_info=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Query failed: {str(e)}",
+            detail="The tutor could not finish the answer.",
         )
 
 
@@ -215,7 +209,8 @@ async def chat_query_stream(
             detail="Question cannot be empty.",
         )
 
-    session_id = request.session_id or f"{user.id}_{uuid.uuid4().hex[:12]}"
+    session_id = owned_session(user.id, request.session_id)
+    sources = []
 
     checkpointer = await asyncio.to_thread(_get_checkpointer)
 
@@ -223,12 +218,12 @@ async def chat_query_stream(
         user_id=user.id,
         groq_api_key=final_api_key,
         course_id=request.course_id,
-        session_id=session_id,
+        sources=sources,
         checkpointer=checkpointer,
     )
 
     return StreamingResponse(
-        stream_agent(agent, request.question, session_id),
+        stream_agent(agent, request.question, session_id, sources, request.course_id),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -260,11 +255,7 @@ async def chat_history(
     Returns all human/AI message pairs stored in memory
     for the given session.
     """
-    if not session_id.startswith(user.id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You can only access your own sessions.",
-        )
+    owned_session(user.id, session_id)
 
     messages = await asyncio.to_thread(get_session_messages, session_id)
 
@@ -285,11 +276,7 @@ async def delete_session(
 
     Frees memory and resets the chat context for the session.
     """
-    if not session_id.startswith(user.id):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You can only delete your own sessions.",
-        )
+    owned_session(user.id, session_id)
 
     cleared = await asyncio.to_thread(clear_session, session_id)
 

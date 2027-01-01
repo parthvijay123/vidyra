@@ -26,8 +26,7 @@ class GoogleAuthService:
         "https://www.googleapis.com/auth/userinfo.profile",
         "https://www.googleapis.com/auth/userinfo.email",
         "https://www.googleapis.com/auth/classroom.courses.readonly",
-        "https://www.googleapis.com/auth/classroom.coursework.me",
-        "https://www.googleapis.com/auth/classroom.coursework.students",
+        "https://www.googleapis.com/auth/classroom.coursework.me.readonly",
         "https://www.googleapis.com/auth/classroom.courseworkmaterials.readonly",
 
         "https://www.googleapis.com/auth/classroom.announcements.readonly",
@@ -169,7 +168,8 @@ class GoogleAuthService:
             user.name = google_user_info.get("name")
             user.picture = google_user_info.get("picture")
             user.encrypted_access_token = encrypted_access
-            user.encrypted_refresh_token = encrypted_refresh
+            if encrypted_refresh:
+                user.encrypted_refresh_token = encrypted_refresh
             user.token_expiry = token_info.get("expiry")
             user.last_login = datetime.now(timezone.utc)
             user.updated_at = datetime.now(timezone.utc)
@@ -221,6 +221,7 @@ class GoogleAuthService:
         
         creds = Credentials(
             token=access_token,
+            expiry=user.token_expiry,
             refresh_token=refresh_token,
             token_uri="https://oauth2.googleapis.com/token",
             client_id=settings.GOOGLE_CLIENT_ID,

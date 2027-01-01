@@ -16,7 +16,7 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https:",
-  `connect-src 'self' https://vidyra-api.onrender.com https://vitals.vercel-insights.com${
+  `connect-src 'self'${
     isDevelopment ? " http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*" : ""
   }`,
   "media-src 'self' data: blob:",
@@ -32,9 +32,7 @@ const nextConfig = {
   turbopack: {
     root: path.resolve(__dirname, ".."),
   },
-  typescript: {
-    ignoreBuildErrors: true,
-  },
+  devIndicators: false,
   images: {
     unoptimized: true,
   },

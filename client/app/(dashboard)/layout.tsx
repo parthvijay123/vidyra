@@ -1,41 +1,31 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { Header } from "@/components/header";
 import { useAuth } from "@/lib/auth-context";
-import { Sidebar } from "@/components/sidebar";
-import { Spinner } from "@/components/ui/spinner";
+import { LoaderCircle } from "lucide-react";
 
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const { isAuthenticated, isLoading } = useAuth();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      router.push("/login");
-    }
-  }, [isAuthenticated, isLoading, router]);
-
-  if (isLoading) {
+export default function WorkspaceLayout({ children }: { children: React.ReactNode }) {
+  const { loading, authError } = useAuth();
+  if (loading)
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Spinner className="w-8 h-8 text-primary" />
-      </div>
+      <main className="center" role="status">
+        <LoaderCircle className="spin" />
+        Opening workspace…
+      </main>
     );
-  }
-
-  if (!isAuthenticated) {
-    return null;
-  }
-
+  if (authError)
+    return (
+      <main className="center">
+        <h1>Can’t reach your workspace</h1>
+        <button className="btn primary" onClick={() => location.reload()}>
+          Try again
+        </button>
+      </main>
+    );
   return (
-    <div className="flex min-h-screen bg-background">
-      <Sidebar />
-      <main className="flex-1 overflow-auto">{children}</main>
-    </div>
+    <>
+      <Header />
+      <main className="wrap page">{children}</main>
+    </>
   );
 }

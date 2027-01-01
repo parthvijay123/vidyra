@@ -114,7 +114,7 @@ def build_tutor_agent(
     user_id: str,
     groq_api_key: str,
     course_id: Optional[str] = None,
-    session_id: Optional[str] = None,
+    sources: Optional[list] = None,
     checkpointer: Optional[PostgresSaver] = None,
 ):
     """
@@ -145,7 +145,7 @@ def build_tutor_agent(
         rate_limiter=_rate_limiter,
     )
 
-    tools = build_agent_tools(user_id, groq_api_key, course_id, session_id)
+    tools = build_agent_tools(user_id, groq_api_key, course_id, sources)
 
     agent = create_agent(
         model=llm,
@@ -177,6 +177,7 @@ async def invoke_agent(
     agent,
     query: str,
     session_id: str,
+    course_id: Optional[str] = None,
 ) -> dict:
     """
     Invoke the tutor agent and return the complete response.
@@ -187,7 +188,10 @@ async def invoke_agent(
     Returns:
         {"answer": str, "messages": list}
     """
-    config = {"configurable": {"thread_id": session_id}}
+    config = {
+        "configurable": {"thread_id": session_id},
+        "metadata": {"title": query[:120], "course_id": course_id or ""},
+    }
     inputs = {"messages": [HumanMessage(content=query)]}
 
     try:
@@ -206,13 +210,18 @@ async def stream_agent(
     agent,
     query: str,
     session_id: str,
+    sources: list,
+    course_id: Optional[str] = None,
 ) -> AsyncGenerator[str, None]:
     """
     Stream the agent's response as Server-Sent Events (SSE).
 
     Yields SSE-formatted strings: 'data: {"type": ..., "content": ...}\n\n'
     """
-    config = {"configurable": {"thread_id": session_id}}
+    config = {
+        "configurable": {"thread_id": session_id},
+        "metadata": {"title": query[:120], "course_id": course_id or ""},
+    }
     inputs = {"messages": [HumanMessage(content=query)]}
 
     loop = asyncio.get_running_loop()
@@ -312,6 +321,7 @@ async def stream_agent(
     finally:
         await worker_task
 
+    yield f"data: {json.dumps({'type': 'citations', 'citations': sources})}\n\n"
     yield "data: [DONE]\n\n"
 
 

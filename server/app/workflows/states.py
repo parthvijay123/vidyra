@@ -16,6 +16,7 @@ class IndexingState(TypedDict, total=False):
     course_name: Optional[str]
     groq_api_key: str         
 
+    work_dir: str
     file_path: Optional[str]  
     file_name: Optional[str]  
     file_type: Optional[str]  

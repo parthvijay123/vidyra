@@ -1,193 +1,90 @@
-# Vidyra — Intelligent AI Learning Ecosystem
+# Vidyra
 
-> **Vidyra** is a modern, unified academic intelligence platform. It bridges course materials (syllabi, slides, textbooks, lecture notes) from Google Classroom into an autonomous multi-modal Retrieval-Augmented Generation (RAG) agent, offering cited, verifiable answers, semantic course search, and automated study workflows.
+Vidyra helps students find an explanation in their own course materials. Choose a course, ask a question, then expand a numbered reference to see the passage behind the answer.
 
----
+[Demo walkthrough and engineering decisions](docs/walkthrough.md)
 
-## Architecture Overview
+## Try the demo
 
-```mermaid
-flowchart TD
-    subgraph Client ["Client (Next.js 16 SPA / React 19)"]
-        UI["Modern UI / Plus Jakarta Sans"]
-        AuthContext["Auth Context & Cookie Session"]
-        BFFProxy["BFF Proxy & Route Handler (/api/proxy)"]
-        SSEListener["SSE Stream Parser & Citation Cards"]
-    end
+Use Node.js 22.18+ or 24 and npm. From the repository root, run the following commands.
 
-    subgraph Server ["Server (FastAPI / LangGraph / Uvicorn)"]
-        FastAPIApp["FastAPI REST & SSE Gateway"]
-        AuthModule["OAuth & Token Module (Fernet + JWT)"]
-        CourseService["Google Classroom & Drive Sync"]
-        DocPipeline["Document Pipeline (PyMuPDF / Docx / Images)"]
-        VectorEngine["VidyraVectorStore (PGVector / HNSW)"]
-        ReActAgent["Autonomous ReAct Tutor Agent (LangGraph)"]
-    end
-
-    subgraph ExternalServices ["External Infrastructure"]
-        GoogleAPI["Google Classroom & Drive APIs"]
-        SupabaseDB[("PostgreSQL + PGVector on Supabase")]
-        GroqCloud["Groq Cloud Inference (LLM / Vision)"]
-        GeminiAI["Google Gemini Embeddings (768-dim)"]
-    end
-
-    UI --> BFFProxy
-    BFFProxy --> FastAPIApp
-    FastAPIApp --> AuthModule
-    AuthModule --> GoogleAPI
-    CourseService --> GoogleAPI
-    DocPipeline --> VectorEngine
-    VectorEngine --> SupabaseDB
-    ReActAgent --> VectorEngine
-    ReActAgent --> GroqCloud
-    DocPipeline --> GeminiAI
-    FastAPIApp --> SSEListener
-```
-
----
-
-## Monorepo Structure
-
-```text
-vidyra/
-├── package.json                 # Monorepo root scripts & concurrency runner
-├── .gitignore                   # Workspace-wide git hygiene rules
-├── README.md                    # System documentation & setup guide
-├── client/                      # Frontend application (Next.js 16 + Tailwind CSS)
-│   ├── app/                     # App router pages & layouts
-│   │   ├── (auth)/              # Login, register, and OAuth callback routes
-│   │   ├── (dashboard)/         # Dashboard, classroom explorer, and chat UI
-│   │   ├── api/                 # BFF proxy & auth route handlers
-│   │   ├── globals.css          # Vidyra design tokens (oklch palette, radius, fonts)
-│   │   └── layout.tsx           # Root layout with 'Plus Jakarta Sans' typography
-│   ├── components/              # UI components & responsive sidebar
-│   ├── lib/                     # API client, auth context, and utilities
-│   ├── package.json             # Vidyra client package definition
-│   └── vercel.json              # Vercel deployment configuration
-└── server/                      # Backend application (FastAPI + LangGraph)
-    ├── app/
-    │   ├── core/                # Database engines, config, security, exceptions
-    │   ├── models/              # SQLAlchemy models (User, Course, File)
-    │   ├── modules/             # Modular controllers (auth, courses, assets, indexing, chat)
-    │   ├── processing/          # PDF, Word, PowerPoint, image extraction
-    │   ├── rag/                 # VidyraVectorStore, retriever, prompts, memory, agent
-    │   ├── services/            # Google Classroom & Drive integration
-    │   ├── workflows/           # LangGraph indexing state graphs
-    │   └── main.py              # Application factory & lifespan handlers
-    ├── requirements.txt         # Python dependencies
-    ├── render.yaml              # Render blueprint deployment
-    ├── vercel.json              # Vercel Python serverless configuration
-    └── Dockerfile               # Production container image
-```
-
----
-
-## Key Features
-
-- **Google Classroom Ingestion**: One-click sync imports enrolled courses and material attachments directly via Google Drive API.
-- **Multi-Modal Document Parsing**: Native extraction of text, visual schematics, slides, PDFs, and notes using PyMuPDF and layout-aware chunkers.
-- **Hybrid RAG Retrieval**: Combines semantic embeddings with Full-Text Search (FTS) and HNSW indexing inside PostgreSQL.
-- **Auditable In-Text Citations**: Every claim is tagged with exact source numbers, file names, page indices, and verbatim snippets.
-- **Autonomous Tool Selection**: Built on LangGraph; the tutor agent autonomously invokes course search, flashcard synthesis, and topic summaries.
-- **Secure Dual-Token Authentication**: HttpOnly access and refresh cookies paired with double-submit CSRF guards and Fernet token encryption at rest.
-
----
-
-## Environment Variables
-
-### Backend (`server/.env`)
-
-| Variable | Description | Example / Default |
-| :--- | :--- | :--- |
-| `DATABASE_URL` | PostgreSQL connection string with `asyncpg` | `postgresql+asyncpg://user:pass@host:5432/vidyra_db` |
-| `JWT_SECRET` | Secret key for signing session JWTs | `openssl rand -hex 32` |
-| `SECRET_KEY` | Starlette session encryption key | `openssl rand -hex 32` |
-| `FERNET_KEY` | 32-byte Fernet key for encrypting OAuth tokens | Generated via `cryptography.fernet.Fernet.generate_key()` |
-| `GROQ_API_KEY` | Groq Cloud API key for ultra-fast LLM inference | `gsk_...` |
-| `GEMINI_API_KEY` | Google Gemini API key for 768-D dense embeddings | `AIzaSy...` |
-| `GOOGLE_CLIENT_ID` | Google Cloud Console OAuth 2.0 Client ID | `...apps.googleusercontent.com` |
-| `GOOGLE_CLIENT_SECRET` | Google Cloud Console OAuth 2.0 Client Secret | `GOCSPX-...` |
-| `GOOGLE_REDIRECT_URI` | Backend OAuth callback endpoint | `https://your-api.onrender.com/auth/callback` |
-| `FRONTEND_URL` | Deployed frontend origin | `https://your-app.vercel.app` |
-| `CLIENT_URL` | CORS allowlist origin for the frontend | `https://your-app.vercel.app` |
-
----
-
-## Deployment Guide
-
-### Deploying Backend to Render
-1. Push your repository to GitHub.
-2. In Render, select **New > Blueprint** and link your repo (Render will automatically detect `server/render.yaml`).
-3. Set the required environment variables in the Render dashboard:
-   - `DATABASE_URL`: Your Supabase connection string (`postgresql+asyncpg://...`)
-   - `GROQ_API_KEY`: Your Groq API key (`gsk_...`)
-   - `GEMINI_API_KEY`: Your Gemini API key (`AIzaSy...`)
-   - `FERNET_KEY`: Generated 32-byte key
-   - `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET`
-   - `CLIENT_URL` & `FRONTEND_URL`: Your Vercel frontend URL (e.g. `https://vidyra.vercel.app`)
-   - `GOOGLE_REDIRECT_URI`: `https://<your-render-service>.onrender.com/auth/callback`
-
-### Deploying Frontend to Vercel
-1. Import the repository in Vercel.
-2. Set **Root Directory** to `client`.
-3. Framework Preset: **Next.js**.
-4. Set Environment Variables:
-   - `NEXT_PUBLIC_BACKEND_URL`: `https://<your-render-service>.onrender.com`
-   - `BACKEND_URL`: `https://<your-render-service>.onrender.com`
-5. Deploy! Once deployed, update your Google Cloud Console OAuth Authorized JavaScript Origins and Redirect URIs to match your live domains.
-
-### Frontend (`client/.env.local`)
-
-| Variable | Description | Example / Default |
-| :--- | :--- | :--- |
-| `NEXT_PUBLIC_BACKEND_URL` | Public endpoint for backend API | `http://localhost:8000` or deployed URL |
-| `BACKEND_URL` | Server-side endpoint used by Next.js proxy | `http://localhost:8000` or deployed URL |
-| `NEXT_PUBLIC_CSRF_COOKIE_NAME` | Name of CSRF double-submit cookie | `vidyra_csrf_token` |
-| `AUTH_COOKIE_ACCESS_NAME` | Name of access token cookie | `vidyra_access_token` |
-| `AUTH_COOKIE_REFRESH_NAME` | Name of refresh token cookie | `vidyra_refresh_token` |
-
----
-
-## Quickstart & Local Setup
-
-### 1. Prerequisites
-- **Node.js**: `v20+`
-- **Python**: `3.11+`
-- **PostgreSQL**: `15+` with `pgvector` extension enabled
-
-### 2. Installation
-```bash
-# Clone and enter monorepo
-cd vidyra
-
-# Install frontend dependencies
-cd client && npm install && cd ..
-
-# Setup backend virtual environment
-cd server
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-cd ..
-```
-
-### 3. Environment Setup
-```bash
-cp server/.env.example server/.env
-cp client/.env.example client/.env.local
-# Fill in your database and API credentials in both files
-```
-
-### 4. Running the Development Stack
-```bash
-# Run both client and server concurrently from the monorepo root:
-npm run dev
-
-# Or run individually:
-# Client (http://localhost:3000):
+```sh
+npm ci
 npm run dev:client
-
-# Server (http://localhost:8000):
-npm run dev:server
 ```
 
+Open [localhost:3000](http://localhost:3000). Choose **Data Structures**, ask **Why is binary search logarithmic?**, then open **[1] Search algorithms.txt**.
+
+The demo runs entirely in the browser. It matches keywords against ten sample notes and shows a prepared explanation and the original passage. It needs no Google account, database or model key. Reloading restores the sample chat history.
+
+## Connect Google Classroom
+
+The live app uses Next.js and TypeScript for the interface, FastAPI for the API and PostgreSQL with pgvector for storage. Use Python 3.11 or 3.12 and an empty development database with the `vector` extension enabled.
+
+For Supabase, open **Connect → Session pooler** in your project. Copy the connection URI into `server/.env` as `DATABASE_URL`, change the scheme to `postgresql+asyncpg://` and replace the password placeholder with the URL-encoded database password. Keep the exact pooler host and username from the dashboard. No local Docker container is needed. If the pooler reports “tenant or user not found”, check the project status and restore it if paused before changing credentials.
+
+1. Set up the Python environment from the repository root. Copy the example files only on first setup.
+
+   ```sh
+   python3 -m venv server/venv
+   server/venv/bin/python -m pip install -r server/requirements.txt
+   cp -n server/.env.example server/.env
+   cp -n client/.env.example client/.env.local
+   ```
+
+2. Fill in `server/.env`. Keep the credentials on the server.
+
+   | Setting | Development value |
+   | --- | --- |
+   | `DATABASE_URL` | Supabase session pooler URI as described above |
+   | `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` | Project URL and publishable key from the same project |
+   | `STORAGE_TOKEN` | A separate random value from `openssl rand -hex 32` |
+   | `SECRET_KEY` and `JWT_SECRET` | Run `openssl rand -hex 32` separately for each |
+   | `FERNET_KEY` | Run `server/venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` |
+   | `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` | Google OAuth web client with Classroom and Drive APIs enabled |
+   | `GOOGLE_REDIRECT_URI` | `http://localhost:3000/api/auth/callback` |
+   | `CLIENT_URL` and `FRONTEND_URL` | `http://localhost:3000` |
+   | `GROQ_API_KEY` | Answer generation and image processing |
+   | `GEMINI_API_KEY` | Embeddings for document chunks and queries |
+
+3. Register the exact redirect URI above with Google. Add your Google account as a test user if the OAuth app is in testing. The callback goes through Next.js so the browser receives the session cookies on the frontend host. The client proxy reads `BACKEND_URL` from `client/.env.local`, defaulting to `http://localhost:8000`.
+
+4. Stop the standalone client and run `npm run dev` to start both services. Open [the app](http://localhost:3000) and check [API health](http://localhost:8000/health). Health confirms that the process is running. It does not test the database or external providers.
+
+5. For a fresh Supabase project, keep the Data API disabled during setup. Vidyra uses FastAPI for all database access. Once the app, vector store and chat history tables exist, [server/supabase.sql](server/supabase.sql) enables row-level security and removes direct access for browser roles on those nine tables. Only use this script for a backend-only setup.
+
+6. Create a private Storage bucket named `vidyra-files`. In a copy of [server/storage.sql](server/storage.sql), replace `<hex digest>` with the output of the following command and run the SQL in Supabase. The policy requires the backend token for this bucket. Avoid broader policies that also grant access to these objects.
+
+   ```sh
+   server/venv/bin/python -c 'from dotenv import dotenv_values; import hashlib; t = dotenv_values("server/.env")["STORAGE_TOKEN"]; assert len(t) == 64; print(hashlib.sha256(t.encode()).hexdigest())'
+   ```
+
+7. Sign in, choose **Sync Classroom**, then open a course. Use **Sync files** to import Drive attachments or **Upload file** to add a local file. Choose **Index** and wait for **Indexed**. Try **Ask about this course** and compare an answer with its source.
+
+The API, vector store and chat history verify the Supabase database hostname and certificate using the bundled [Supabase root CA](server/app/core/prod-ca-2021.crt). For an existing installation, apply the schema update in `server/supabase.sql` and sync each course again to copy older Drive files. Re-upload any files added manually from disk.
+
+Indexing and chat send content to the configured providers. Use materials you have permission to process. Keep local development settings out of production. For an HTTPS deployment, set `DEBUG=false`, `AUTH_COOKIE_SECURE=true`, update the frontend origins and Google callback, and set `BACKEND_URL` to the API origin.
+
+## How a live question works
+
+1. **Import** — FastAPI associates Classroom courses and files with the signed-in user. Uploads are checked for ownership, supported extension and size.
+2. **Index** — A background task extracts text, splits it into overlapping passages, embeds them and saves the vectors with file, course and page metadata. The interface polls while work is active.
+3. **Retrieve** — The course search tool combines PostgreSQL keyword matches and semantic matches. It merges the ranked lists and numbers the retrieved passages.
+4. **Answer** — The chat endpoint streams text, source metadata and a completion marker through the Next.js proxy. The browser buffers partial events. LangGraph checkpoints retain conversation state and source data for new searches.
+
+## Checks
+
+```sh
+npm run typecheck
+npm test --prefix client
+npm run build
+(cd server && venv/bin/python -m unittest discover -s tests -v)
+```
+
+The tests use local fixtures and mocks. A live integration check still needs a Google account, a database and provider access.
+
+## Limits
+
+- Model answers may include general knowledge or omit citations. Verify important claims against the source. Older conversations created before source metadata was saved may lack excerpts.
+- Background work runs in the API process. A restart can interrupt a job. Original files stay in private Supabase Storage. Indexing uses a temporary directory for document parsing.
+- The chat history view reads the latest checkpoint. Long conversations may be summarized.

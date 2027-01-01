@@ -14,9 +14,10 @@ Caching: Built retrievers are cached per (user_id, course_id) with a 5-min TTL.
 
 import logging
 import time
-from typing import List, Optional
+from typing import TYPE_CHECKING, List, Optional
 
-from langchain_community.document_compressors.flashrank_rerank import FlashrankRerank
+if TYPE_CHECKING:
+    from langchain_community.document_compressors.flashrank_rerank import FlashrankRerank
 from langchain_core.documents import Document
 
 from app.core.config import settings
@@ -31,11 +32,12 @@ _retriever_cache: dict[tuple, tuple["HybridRetriever", float]] = {}
 _CACHE_TTL_SECONDS = 300
 
 
-def _build_reranker() -> Optional[FlashrankRerank]:
+def _build_reranker() -> Optional["FlashrankRerank"]:
     """Create FlashRank reranker only when enabled."""
     if not settings.RAG_ENABLE_RERANK:
         return None
     try:
+        from langchain_community.document_compressors.flashrank_rerank import FlashrankRerank
         return FlashrankRerank(
             model=settings.RAG_RERANK_MODEL,
             top_n=settings.RAG_RERANK_TOP_N,
@@ -88,7 +90,7 @@ def _rewrite_query(query: str, groq_api_key: str) -> str:
                 {"role": "user", "content": query},
             ],
             temperature=0.0,
-            max_tokens=150,
+            max_completion_tokens=512,
         )
         rewritten = response.choices[0].message.content.strip()
         if rewritten and len(rewritten) > 5:
@@ -120,7 +122,7 @@ class HybridRetriever:
         self,
         vector_retriever,
         vector_store: VidyraVectorStore,
-        reranker: Optional[FlashrankRerank],
+        reranker: Optional["FlashrankRerank"],
         groq_api_key: str,
         course_id: Optional[str] = None,
         top_n: int = 5,
@@ -217,14 +219,14 @@ class HybridRetriever:
         """
         expanded = []
         for doc in docs:
-            before = doc.metadata.pop("context_before", "") or ""
-            after = doc.metadata.pop("context_after", "") or ""
+            before = doc.metadata.get("context_before") or ""
+            after = doc.metadata.get("context_after") or ""
             if before or after:
                 parts = [p for p in (before, doc.page_content, after) if p]
                 expanded_content = "\n\n".join(parts)
                 expanded.append(Document(
                     page_content=expanded_content,
-                    metadata=doc.metadata,
+                    metadata={**doc.metadata, "matched_text": doc.page_content},
                 ))
             else:
                 expanded.append(doc)
@@ -287,20 +289,6 @@ def _build_pipeline(
 ) -> HybridRetriever:
     """Internal: construct the full hybrid retrieval pipeline."""
     vs = VidyraVectorStore(user_id=user_id)
-    info = vs.collection_info()
-
-    if info["count"] == 0:
-        logger.warning(f"User {user_id} has an empty collection")
-        return HybridRetriever(
-            vector_retriever=vs.get_retriever(
-                search_type="mmr", search_kwargs={"k": 5}
-            ),
-            vector_store=vs,
-            reranker=_build_reranker(),
-            groq_api_key=groq_api_key,
-            course_id=course_id,
-        )
-
     # Vector retriever (MMR for diversity)
     search_kwargs = {
         "k": settings.RAG_RETRIEVER_K * 2,

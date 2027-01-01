@@ -1,90 +1,85 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { authApi, User, removeToken } from "./api";
+import { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
+import { api, csrfToken, RequestError, type User, type Session, type Course } from "./api";
+import { sampleCourses, sampleSessions } from "./demo";
 
-interface AuthContextType {
-  user: User | null;
-  isLoading: boolean;
-  isAuthenticated: boolean;
-  login: (emailOrToken: string, passwordOrUser?: string | User | null) => Promise<void>;
-  register: (email: string, password: string, name: string) => Promise<void>;
-  logout: () => void;
-  refreshUser: () => Promise<void>;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+function useWorkspace() {
   const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState(false);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [courseError, setCourseError] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const pendingQuestion = useRef("");
 
-  const refreshUser = useCallback(async () => {
+  const refreshCourses = useCallback(async () => {
     try {
-      const userData = await authApi.getMe();
-      setUser(userData);
+      const items = await api.courses();
+      setCourses(items);
+      setCourseError(false);
+      return items;
     } catch {
-      removeToken();
-      setUser(null);
-    } finally {
-      setIsLoading(false);
+      setCourseError(true);
+    }
+  }, []);
+
+  const refreshSessions = useCallback(async () => {
+    try {
+      setSessions(await api.sessions());
+      setHistoryError(false);
+    } catch {
+      setHistoryError(true);
     }
   }, []);
 
   useEffect(() => {
-    refreshUser();
-  }, [refreshUser]);
-
-  const login = async (emailOrToken: string, passwordOrUser?: string | User | null) => {
-    // Check if this is a token-based login (from OAuth callback)
-    if (typeof passwordOrUser === "object" || passwordOrUser === null || passwordOrUser === undefined) {
-      if (passwordOrUser && typeof passwordOrUser === "object") {
-        setUser(passwordOrUser as User);
-        setIsLoading(false);
-      } else {
-        await refreshUser();
+    let active = true;
+    async function load() {
+      let profile = null;
+      try {
+        if (csrfToken()) profile = await api.me();
+      } catch (err) {
+        if (active && !(err instanceof RequestError && err.status === 401)) setAuthError(true);
       }
-    } else {
-      // Email/password login
-      await authApi.login(emailOrToken, passwordOrUser);
-      await refreshUser();
+      if (!active) return;
+      if (profile) {
+        setUser(profile);
+        await Promise.all([refreshCourses(), refreshSessions()]);
+      } else {
+        setCourses(sampleCourses);
+        setSessions(sampleSessions);
+      }
+      if (active) setLoading(false);
     }
-  };
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [refreshCourses, refreshSessions]);
 
-  const register = async (email: string, password: string, name: string) => {
-    await authApi.register(email, password, name);
-    await refreshUser();
+  return {
+    user,
+    loading,
+    authError,
+    courses,
+    courseError,
+    refreshCourses,
+    sessions,
+    historyError,
+    refreshSessions,
+    setSessions,
+    pendingQuestion,
   };
-
-  const logout = () => {
-    void authApi.logout().catch(() => {
-      // Ignore network failures and clear client state anyway.
-    });
-    removeToken();
-    setUser(null);
-  };
-
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isLoading,
-        isAuthenticated: !!user,
-        login,
-        register,
-        logout,
-        refreshUser,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
 }
 
+const Workspace = createContext<ReturnType<typeof useWorkspace> | null>(null);
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  return <Workspace.Provider value={useWorkspace()}>{children}</Workspace.Provider>;
+}
 export function useAuth() {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
+  const value = useContext(Workspace);
+  if (!value) throw new Error("Missing workspace provider");
+  return value;
 }

@@ -22,31 +22,27 @@ def _get_checkpointer():
     return agent_checkpointer()
 
 
-def list_user_sessions(user_id: str) -> List[str]:
-    """
-    List all chat session thread_ids for a user.
-
-    Queries the checkpoints table where thread_id
-    starts with the user's ID prefix (format: {user_id}_{uuid}).
-
-    Note: PostgresSaver.list() only supports exact thread_id match,
-    not prefix (LIKE) filtering, so raw SQL is correct here.
-    """
-    try:
-        engine = get_sync_engine()
-        with engine.connect() as conn:
-            result = conn.execute(
-                text(
-                    "SELECT DISTINCT thread_id FROM checkpoints "
-                    "WHERE thread_id LIKE :prefix "
-                    "ORDER BY thread_id"
-                ),
-                {"prefix": f"{user_id}_%"},
-            )
-            return [row[0] for row in result]
-    except Exception as e:
-        logger.warning(f"Could not list sessions: {e}")
-        return []
+def list_user_sessions(user_id: str) -> List[dict]:
+    """Read the newest root checkpoint for each thread without loading message blobs."""
+    engine = get_sync_engine()
+    with engine.connect() as conn:
+        # The checkpointer creates its tables when the first chat starts.
+        if not conn.scalar(text("SELECT to_regclass('checkpoints')")):
+            return []
+        result = conn.execute(text("""
+            SELECT * FROM (
+                SELECT DISTINCT ON (thread_id)
+                    thread_id AS id,
+                    metadata->>'title' AS title,
+                    metadata->>'course_id' AS course_id,
+                    checkpoint->>'ts' AS updated_at
+                FROM checkpoints
+                WHERE starts_with(thread_id, :prefix) AND checkpoint_ns = ''
+                ORDER BY thread_id, checkpoint_id DESC
+            ) AS latest
+            ORDER BY updated_at DESC NULLS LAST
+        """), {"prefix": f"{user_id}_"})
+        return [dict(row) for row in result.mappings()]
 
 
 def clear_session(session_id: str) -> bool:
@@ -90,18 +86,21 @@ def get_session_messages(session_id: str) -> List[dict]:
         raw_messages = channel_values.get("messages", [])
 
         messages = []
+        sources = []
         for msg in raw_messages:
             msg_type = getattr(msg, "type", None)
             content = getattr(msg, "content", None)
 
             if msg_type == "human" and content:
+                sources = []
                 messages.append({"role": "human", "content": content})
-            elif msg_type == "ai" and content:
-                if getattr(msg, "tool_calls", None) and not content.strip():
-                    continue
-                messages.append({"role": "ai", "content": content})
+            elif msg_type == "tool" and getattr(msg, "name", "") == "search_course_materials":
+                sources.extend(getattr(msg, "artifact", None) or [])
+            elif msg_type == "ai" and content and not getattr(msg, "tool_calls", None):
+                messages.append({"role": "ai", "content": content, "citations": sources})
+                sources = []
 
         return messages
     except Exception as e:
         logger.warning(f"Could not get messages for {session_id}: {e}")
-        return []
+        raise

@@ -1,4 +1,7 @@
 from typing import List, Optional
+from pathlib import Path
+from urllib.parse import urlsplit
+from sqlalchemy.engine import make_url
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -44,14 +47,16 @@ class VidyraSettings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://postgres:password@localhost:5432/vidyra_db"
 
     # File storage
-    UPLOAD_DIR: str = "./uploads"
+    SUPABASE_URL: str = ""
+    SUPABASE_PUBLISHABLE_KEY: str = ""
+    STORAGE_TOKEN: str = ""
 
     # Google OAuth
     GOOGLE_CLIENT_ID: Optional[str] = None
     GOOGLE_CLIENT_SECRET: Optional[str] = None
-    GOOGLE_REDIRECT_URI: Optional[str] = "http://localhost:8000/auth/callback"
+    GOOGLE_REDIRECT_URI: Optional[str] = "http://localhost:3000/api/auth/callback"
     FRONTEND_URL: Optional[str] = None
-    FRONTEND_AUTH_CALLBACK_PATH: str = "/auth/callback"
+    FRONTEND_AUTH_CALLBACK_PATH: str = "/callback"
 
     # Embedding / vector store
     EMBEDDING_MODEL: str = "BAAI/bge-base-en-v1.5"
@@ -66,8 +71,8 @@ class VidyraSettings(BaseSettings):
     AGENT_MODEL: str = "openai/gpt-oss-120b"
     JSON_MODEL: str = "openai/gpt-oss-20b"
     WEB_SEARCH_MODEL: str = "groq/compound-mini"
-    QUERY_REWRITE_MODEL: str = "llama-3.1-8b-instant"
-    SUMMARY_MODEL: str = "llama-3.3-70b-versatile"
+    QUERY_REWRITE_MODEL: str = "openai/gpt-oss-20b"
+    SUMMARY_MODEL: str = "openai/gpt-oss-20b"
     VISION_MODEL: str = "meta-llama/llama-4-scout-17b-16e-instruct"
     PDF_EXTRACT_IMAGES: bool = False
 
@@ -88,8 +93,6 @@ class VidyraSettings(BaseSettings):
     GEMINI_API_KEY: Optional[str] = None
     GOOGLE_API_KEY: Optional[str] = None
     NOMIC_API_KEY: Optional[str] = None
-    SUPABASE_URL: Optional[str] = None
-    SUPABASE_KEY: Optional[str] = None
 
     @property
     def effective_cors_origins(self) -> List[str]:
@@ -102,18 +105,27 @@ class VidyraSettings(BaseSettings):
         return origins
 
     @property
+    def local_database(self) -> bool:
+        return self.DEBUG and urlsplit(self.DATABASE_URL).hostname in {"localhost", "127.0.0.1", "::1"}
+
+    @property
+    def database_ca(self) -> str:
+        host = urlsplit(self.DATABASE_URL).hostname or ""
+        if host.endswith((".pooler.supabase.com", ".supabase.co")):
+            return str(Path(__file__).with_name("prod-ca-2021.crt"))
+        return "system"
+
+    @property
     def PG_SYNC_URL(self) -> str:
-        """Synchronous SQLAlchemy URL for pgvector operations."""
-        url = self.DATABASE_URL.replace("+asyncpg", "+psycopg")
-        sep = "&" if "?" in url else "?"
-        return url + sep + "sslmode=require"
+        url = make_url(self.DATABASE_URL).set(drivername="postgresql+psycopg")
+        if not self.local_database:
+            url = url.update_query_dict({"sslmode": "verify-full", "sslrootcert": self.database_ca})
+        return url.render_as_string(hide_password=False)
 
     @property
     def PG_CONNINFO(self) -> str:
-        """Plain psycopg3 connection string for direct psycopg usage."""
-        url = self.DATABASE_URL.replace("+asyncpg", "")
-        sep = "&" if "?" in url else "?"
-        return url + sep + "sslmode=require&options=-c%20statement_timeout%3D180000"
+        url = make_url(self.PG_SYNC_URL).set(drivername="postgresql")
+        return url.update_query_dict({"options": "-c statement_timeout=180000"}).render_as_string(hide_password=False)
 
     model_config = SettingsConfigDict(
         env_file=".env", case_sensitive=True, extra="ignore"

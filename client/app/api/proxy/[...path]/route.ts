@@ -71,13 +71,14 @@ async function handleProxy(
   request: NextRequest,
   params: { path: string[] }
 ) {
-  const path = params.path.join("/");
+  const path = params.path.map(encodeURIComponent).join("/");
   const url = new URL(request.url);
   const searchParams = url.searchParams.toString();
   const targetUrl = `${getBackendUrl()}/${path}${searchParams ? `?${searchParams}` : ""}`;
 
   const cookieHeader = request.headers.get("cookie");
-  const csrfHeader = request.headers.get("X-CSRF-Token") || request.headers.get("x-csrf-token");
+  const csrfName = process.env.NEXT_PUBLIC_CSRF_HEADER_NAME || "X-CSRF-Token";
+  const csrfHeader = request.headers.get(csrfName);
 
   // Prepare headers
   const headers: Record<string, string> = {};
@@ -85,7 +86,7 @@ async function handleProxy(
     headers["Cookie"] = cookieHeader;
   }
   if (csrfHeader) {
-    headers["X-CSRF-Token"] = csrfHeader;
+    headers[csrfName] = csrfHeader;
   }
   
   // Proxy Groq API Key if provided
@@ -121,6 +122,8 @@ async function handleProxy(
   try {
     const response = await fetch(targetUrl, {
       method: request.method,
+      signal: request.signal,
+      cache: "no-store",
       headers,
       body,
     });
@@ -178,7 +181,7 @@ async function handleProxy(
       return textResponse;
     }
   } catch (error) {
-    console.error("[v0] Proxy error:", error);
+    console.error("[api/proxy] Backend request failed:", error);
     return NextResponse.json(
       { detail: "Failed to connect to backend server" },
       { status: 502 }

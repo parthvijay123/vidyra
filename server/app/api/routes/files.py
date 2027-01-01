@@ -1,13 +1,14 @@
 import logging
-from typing import Optional
+from sqlalchemy import select
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 import uuid
 from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
-from app.models.database import File as FileModel
-from app.core.config import settings
+from app.models.database import Course, File as FileModel
+from app.services import storage
+import httpx
 from app.api.routes.auth import get_current_user
 from app.processing.document_processor import SUPPORTED_DOCUMENT_FORMATS
 from app.processing.image_processor import SUPPORTED_IMAGE_FORMATS
@@ -40,43 +41,51 @@ async def upload_file(
 ):
     """
     Upload a local file and associate it with a course.
-    Saves to local storage and creates a File record in the database.
+    Saves to private Supabase Storage and creates a File record in the database.
     """
-    content = await file.read()
+    course = await db.scalar(
+        select(Course.id).where(Course.id == course_id, Course.user_id == user.id, Course.is_active.is_(True))
+    )
+    if not course:
+        raise HTTPException(404, "Course not found")
+
+    fname = Path(file.filename or "").name
+    extension = Path(fname).suffix.lower()
+    if extension not in ALL_SUPPORTED or len(fname) > 512:
+        raise HTTPException(415, "Choose a PDF, DOCX, PPTX, TXT, Markdown or supported image file.")
+
+    content = await file.read(MAX_UPLOAD + 1)
+    if not content:
+        raise HTTPException(400, "The file is empty.")
     if len(content) > MAX_UPLOAD:
-        raise HTTPException(status_code=413, detail=f"File too large. Max: {MAX_UPLOAD // 1024 // 1024}MB")
-    
-    # Ensure user upload directory exists
-    user_dir = Path(settings.UPLOAD_DIR) / user.id
-    user_dir.mkdir(parents=True, exist_ok=True)
-    
-    # Save file with unique name
-    fname = file.filename or "uploaded_file"
-    unique_filename = f"{uuid.uuid4()}_{fname}"
-    local_path = user_dir / unique_filename
-    
-    with open(local_path, "wb") as f:
-        f.write(content)
-    
-    # Detect type
+        raise HTTPException(413, "File exceeds 100 MB.")
+
+    file_id = str(uuid.uuid4())
+    try:
+        key = await storage.upload(user.id, file_id, content)
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Could not save this file to storage.") from exc
     ftype = _file_type(fname)
-    
+
     # Create DB record
     new_file = FileModel(
-        id=str(uuid.uuid4()),
+        id=file_id,
         user_id=user.id,
         course_id=course_id,
         drive_name=fname,
         mime_type=file.content_type,
-        local_path=str(local_path),
+        storage_key=key,
         file_size=len(content),
         detected_type=ftype,
         processing_status="pending"
     )
     
-    db.add(new_file)
-    await db.commit()
-    await db.refresh(new_file)
+    try:
+        db.add(new_file)
+        await db.commit()
+    except Exception:
+        await storage.discard(key)
+        raise
     
     return {
         "status": "success",
